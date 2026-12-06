@@ -65,28 +65,29 @@ function SignOutReasonProbe() {
 }
 
 describe('TopNav', () => {
-  it('renders the home and My Page controls and calls their navigation callbacks', () => {
+  it('renders Coordinate Commons as a non-clickable wordmark and calls the My Page navigation callback', () => {
     setUpSharedState();
-    const onNavigateHome = jest.fn();
     const onNavigateToMyPage = jest.fn();
     render(
       <TopNav
-        onNavigateHome={onNavigateHome}
         onNavigateToMyPage={onNavigateToMyPage}
         onRequestLogin={jest.fn()}
       />
     );
 
-    fireEvent.click(screen.getByTestId('nav-home-link'));
+    const wordmark = screen.getByTestId('site-wordmark');
+    expect(wordmark.tagName).toBe('STRONG');
+    expect(wordmark).toHaveTextContent('Coordinate Commons');
+    expect(screen.queryByTestId('nav-home-link')).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByTestId('nav-my-page-link'));
 
-    expect(onNavigateHome).toHaveBeenCalledTimes(1);
     expect(onNavigateToMyPage).toHaveBeenCalledTimes(1);
   });
 
   it('renders Counties, States, and Countries as direct map links, but no Canadian Provinces link', () => {
     setUpSharedState();
-    render(<TopNav onNavigateHome={jest.fn()} onRequestLogin={jest.fn()} />);
+    render(<TopNav onRequestLogin={jest.fn()} />);
 
     expect(screen.getByTestId('nav-us-county-link')).toHaveAttribute('href', '/counties');
     expect(screen.getByTestId('nav-us-county-link')).toHaveTextContent('Counties');
@@ -106,7 +107,6 @@ describe('TopNav', () => {
     setUpSharedState();
     render(
       <TopNav
-        onNavigateHome={jest.fn()}
         onRequestLogin={jest.fn()}
         activePlaceCategory={activePlaceCategory}
       />
@@ -126,7 +126,6 @@ describe('TopNav', () => {
     const onNavigateToPlaceCategory = jest.fn();
     render(
       <TopNav
-        onNavigateHome={jest.fn()}
         onRequestLogin={jest.fn()}
         onNavigateToPlaceCategory={onNavigateToPlaceCategory}
       />
@@ -140,7 +139,7 @@ describe('TopNav', () => {
   it('shows Log in and calls onRequestLogin when there is no session', () => {
     setUpSharedState({ session: null });
     const onRequestLogin = jest.fn();
-    render(<TopNav onNavigateHome={jest.fn()} onRequestLogin={onRequestLogin} />);
+    render(<TopNav onRequestLogin={onRequestLogin} />);
 
     fireEvent.click(screen.getByTestId('nav-login-link'));
 
@@ -155,7 +154,7 @@ describe('TopNav', () => {
     });
     render(
       <>
-        <TopNav onNavigateHome={jest.fn()} onRequestLogin={jest.fn()} />
+        <TopNav onRequestLogin={jest.fn()} />
         <SessionProbe />
         <VisitedStateIdsProbe />
         <SignOutReasonProbe />

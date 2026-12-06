@@ -72,7 +72,8 @@ export function GoogleMapCanvas({ onMapReady }) {
     <div
       ref={mapElementRef}
       data-testid="google-map-canvas"
-      style={{ width: '100%', height: '100%', minHeight: '480px' }}
+      className="google-map-canvas"
+      style={{ width: '100%', height: '100%' }}
     />
   );
 }

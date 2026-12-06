@@ -29,6 +29,14 @@
   --pico-font-family: "Nunito", var(--pico-font-family-sans-serif);
 }
 
+.site-wordmark {
+  color: var(--pico-primary);
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
 /* The selected map category must remain distinct from the other navigation
  * links without depending only on color. */
 .place-type-nav-link[aria-current='page'] {
@@ -36,4 +44,30 @@
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+
+.google-map-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 480px;
+}
+
+/* Keep the map useful on a phone without hiding all content below it at the
+ * top of the page. Dynamic viewport units account for mobile browser chrome. */
+@media (max-width: 600px) {
+  /* Pico lays a nav's two direct lists side by side. Stack the wordmark and
+   * navigation rows on phones, then let the links wrap within the viewport. */
+  nav[data-testid='top-nav'] {
+    display: block;
+  }
+
+  nav[data-testid='top-nav'] > ul {
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 100%;
+  }
+
+  .google-map-canvas {
+    min-height: 55dvh;
+  }
 }

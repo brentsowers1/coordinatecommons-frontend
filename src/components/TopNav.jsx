@@ -15,7 +15,6 @@ import { signOutCurrentUser } from '../services/authenticationService';
 
 /**
  * @param {Object} props
- * @param {() => void} props.onNavigateHome - Called when Coordinate Commons is clicked.
  * @param {() => void} [props.onNavigateToMyPage] - Called when My Page is clicked.
  * @param {(placeCategory: string) => void} [props.onNavigateToPlaceCategory] - Called
  *   when a visible map category is selected.
@@ -24,7 +23,6 @@ import { signOutCurrentUser } from '../services/authenticationService';
  * @param {() => void} props.onRequestLogin - Called when Log in is clicked.
  */
 export function TopNav({
-  onNavigateHome,
   onNavigateToMyPage,
   onNavigateToPlaceCategory = () => {},
   activePlaceCategory = null,
@@ -34,11 +32,6 @@ export function TopNav({
   const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   const [, setPendingPlaceIds] = usePendingPlaceIds();
   const [, setSignOutReason] = useSignOutReason();
-
-  function handleHomeClick(event) {
-    event.preventDefault();
-    onNavigateHome();
-  }
 
   function handleLoginClick(event) {
     event.preventDefault();
@@ -88,9 +81,9 @@ export function TopNav({
     >
       <ul>
         <li>
-          <a href="#" onClick={handleHomeClick} data-testid="nav-home-link">
+          <strong className="site-wordmark" data-testid="site-wordmark">
             Coordinate Commons
-          </a>
+          </strong>
         </li>
       </ul>
       <ul>

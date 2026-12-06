@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
 import { GoogleMapCanvas, INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM } from './GoogleMapCanvas';
 
@@ -24,6 +24,7 @@ describe('GoogleMapCanvas - fixed initial viewport', () => {
 
     render(<GoogleMapCanvas onMapReady={onMapReadyMock} />);
 
+    expect(screen.getByTestId('google-map-canvas')).toHaveClass('google-map-canvas');
     expect(mapConstructor).toHaveBeenCalledTimes(1);
 
     const [, options] = mapConstructor.mock.calls[0];

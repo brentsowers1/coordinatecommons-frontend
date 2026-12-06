@@ -282,7 +282,6 @@ export function AuthGate() {
       {session ? (
         <header className="container">
           <TopNav
-            onNavigateHome={() => navigate({ page: 'map' })}
             onNavigateToMyPage={() => navigate({ page: 'mypage' })}
             onNavigateToPlaceCategory={(placeCategory) =>
               navigate({ page: 'map', placeCategory })
