@@ -150,6 +150,36 @@ export function AuthGate() {
   const [loginPageMessage, setLoginPageMessage] = React.useState(null);
   const previousSessionRef = React.useRef(session);
   const isGuestViewingPublicPlaces = route.page === 'shared' && !session;
+  const headerRef = React.useRef(null);
+
+  // The header is sticky, so anything else that sticks to the top of the page
+  // (such as a long table's column headings) must sit below it. Publish its
+  // current height, which changes when the links wrap on a narrow screen.
+  React.useEffect(() => {
+    const root = document.documentElement;
+    const header = headerRef.current;
+    if (!header) {
+      root.style.removeProperty('--site-header-height');
+      return undefined;
+    }
+
+    const publishHeight = () => {
+      root.style.setProperty('--site-header-height', `${header.offsetHeight}px`);
+    };
+    publishHeight();
+
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publishHeight);
+    if (observer) {
+      observer.observe(header);
+    }
+
+    return () => {
+      if (observer) {
+        observer.disconnect();
+      }
+      root.style.removeProperty('--site-header-height');
+    };
+  }, [session]);
 
   React.useEffect(() => {
     function handlePopState() {
@@ -280,7 +310,7 @@ export function AuthGate() {
   return (
     <>
       {session ? (
-        <header className="container">
+        <header className="container site-header" ref={headerRef}>
           <TopNav
             onNavigateToMyPage={() => navigate({ page: 'mypage' })}
             onNavigateToPlaceCategory={(placeCategory) =>

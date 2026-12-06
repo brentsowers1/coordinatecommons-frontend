@@ -46,13 +46,24 @@
   text-underline-offset: 0.2em;
 }
 
+/* The top menu bar stays at the top of the viewport on every page that shows
+ * it. It needs an opaque background and a high z-index so page content and
+ * map controls scroll underneath it. AuthGate publishes its height as
+ * --site-header-height. */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  background-color: var(--pico-background-color);
+}
+
 /* Keep a long table's column headings visible while its rows scroll. The
  * opaque background stops rows from showing through the pinned heading, and
  * the box-shadow stands in for the bottom border, which does not travel with
- * a sticky cell in collapsed-border tables. */
+ * a sticky cell in collapsed-border tables. They pin just below the menu bar. */
 .sticky-header-table thead th {
   position: sticky;
-  top: 0;
+  top: var(--site-header-height, 0px);
   z-index: 1;
   background-color: var(--pico-background-color);
   box-shadow: inset 0 calc(var(--pico-border-width) * -1) 0 var(--pico-table-border-color);
