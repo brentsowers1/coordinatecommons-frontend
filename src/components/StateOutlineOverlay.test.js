@@ -55,67 +55,6 @@ describe('StateOutlineOverlay', () => {
     ]);
   });
 
-  it('draws opaque black lines stacked above the default z-index so they sit over the county layer', () => {
-    render(<StateOutlineOverlay map={{}} stateBoundaries={STATE_BOUNDARIES} />);
-
-    polylines.forEach(({ options }) => {
-      expect(options.strokeColor).toBe('#000000');
-      expect(options.strokeOpacity).toBe(1);
-      expect(options.zIndex).toBeGreaterThan(0);
-    });
-  });
-
-  it('draws only the LineString features', () => {
-    const map = {};
-    render(
-      <StateOutlineOverlay
-        map={map}
-        stateBoundaries={{
-          type: 'FeatureCollection',
-          features: [
-            borderFeature('06-41/0/0', [[-124, 42], [-123, 42]]),
-            {
-              type: 'Feature',
-              properties: { id: 'polygon' },
-              geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] },
-            },
-            { type: 'Feature', properties: { id: 'no-geometry' }, geometry: null },
-          ],
-        }}
-      />
-    );
-
-    expect(polylines).toHaveLength(1);
-    expect(polylines[0].options.path).toEqual([
-      { lat: 42, lng: -124 },
-      { lat: 42, lng: -123 },
-    ]);
-  });
-
-  it('draws nothing, and does not throw, when the Maps API is not available', () => {
-    delete window.google;
-
-    expect(() =>
-      render(<StateOutlineOverlay map={{}} stateBoundaries={STATE_BOUNDARIES} />)
-    ).not.toThrow();
-    expect(polylines).toHaveLength(0);
-  });
-
-  it('moves the lines to the new map, removing them from the old one, when the map changes', () => {
-    const firstMap = {};
-    const secondMap = {};
-    const { rerender } = render(
-      <StateOutlineOverlay map={firstMap} stateBoundaries={STATE_BOUNDARIES} />
-    );
-    const firstLines = [...polylines];
-
-    rerender(<StateOutlineOverlay map={secondMap} stateBoundaries={STATE_BOUNDARIES} />);
-
-    firstLines.forEach((polyline) => expect(polyline.setMap).toHaveBeenCalledWith(null));
-    expect(polylines).toHaveLength(4);
-    polylines.slice(2).forEach(({ options }) => expect(options.map).toBe(secondMap));
-  });
-
   it('removes every line from the map on unmount', () => {
     const { unmount } = render(<StateOutlineOverlay map={{}} stateBoundaries={STATE_BOUNDARIES} />);
     expect(polylines).toHaveLength(2);

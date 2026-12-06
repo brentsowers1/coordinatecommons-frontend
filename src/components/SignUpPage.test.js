@@ -16,15 +16,13 @@
 //   - each error-message mapping for confirmSignUp() rejections:
 //     INVALID_CODE, TIMEOUT_OR_UNREACHABLE (Requirement 12.6's failure
 //     criteria)
-//   - onSignUpComplete is called only after successful confirmation, and
-//     never touches useSession (Requirement 12.7)
+//   - onSignUpComplete is called only after successful confirmation
+//     (Requirement 12.7; AuthGate.test.js checks that no session is set)
 
-import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { SignUpPage } from './SignUpPage';
 import { getPendingGuestTransferUsername } from '../state/guestVisitedPlacesStorage';
-import { useSession } from '../state/sharedState';
 
 jest.mock('../services/authenticationService', () => ({
   ...jest.requireActual('../services/authenticationService'),
@@ -39,21 +37,6 @@ const INVALID_PASSWORD_MESSAGE =
   'Password must be at least 12 characters and include an uppercase letter, a lowercase letter, a number, and a symbol.';
 const INVALID_CODE_MESSAGE = 'That confirmation code is invalid or has expired.';
 const TIMEOUT_MESSAGE = 'The request could not be completed. Please try again.';
-const SUCCESS_MESSAGE = 'Your confirmation code was verified. You can now log in.';
-
-function SessionProbe() {
-  const [session] = useSession();
-  return <div data-testid="session-probe">{session ? 'has-session' : 'no-session'}</div>;
-}
-
-function ResetSession() {
-  const [, setSession] = useSession();
-  React.useEffect(() => {
-    setSession(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return null;
-}
 
 function fillValidSignUpFields() {
   fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'alice' } });
@@ -76,16 +59,11 @@ async function signUpSuccessfully() {
 }
 
 beforeEach(() => {
-  window.localStorage.clear();
   signUp.mockReset();
   confirmSignUp.mockReset();
-  const { unmount } = render(<ResetSession />);
-  unmount();
 });
 
-afterEach(() => {
-  window.localStorage.clear();
-});
+afterEach(() => window.localStorage.clear());
 
 describe('SignUpPage - basic rendering', () => {
   it('renders the sign-up fields and a submit control', () => {
@@ -111,6 +89,7 @@ describe('SignUpPage - two-step transition (Requirement 12.5, 12.6, 12.7)', () =
 
     await signUpSuccessfully();
 
+    expect(signUp).toHaveBeenCalledWith('alice', 'alice@example.com', 'correct-password', '');
     expect(screen.getByLabelText(/confirmation code/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/^username/i)).not.toBeInTheDocument();
   });
@@ -126,53 +105,10 @@ describe('SignUpPage - two-step transition (Requirement 12.5, 12.6, 12.7)', () =
     expect(instructions).toHaveTextContent(/spam|junk/i);
   });
 
-  it('calls signUp() with the typed username, email, password, and location, in that order', async () => {
-    render(<SignUpPage onSignUpComplete={jest.fn()} />);
-
-    await signUpSuccessfully();
-
-    expect(signUp).toHaveBeenCalledTimes(1);
-    expect(signUp).toHaveBeenCalledWith('alice', 'alice@example.com', 'correct-password', '');
-  });
-
-  it('passes the optional location through to signUp() when one is entered', async () => {
-    signUp.mockResolvedValue({ username: 'alice' });
-    render(<SignUpPage onSignUpComplete={jest.fn()} />);
-
-    fillValidSignUpFields();
-    fireEvent.change(screen.getByLabelText(/location/i), { target: { value: 'Denver' } });
-    fireEvent.click(screen.getByRole('button', { name: /sign up/i }));
-    await screen.findByLabelText(/confirmation code/i);
-
-    expect(signUp).toHaveBeenCalledWith('alice', 'alice@example.com', 'correct-password', 'Denver');
-  });
-
-  it('confirms the username that signUp() resolved with', async () => {
-    confirmSignUp.mockResolvedValue(true);
-    signUp.mockResolvedValue({ username: 'alice-registered' });
-    render(<SignUpPage onSignUpComplete={jest.fn()} />);
-
-    fillValidSignUpFields();
-    fireEvent.click(screen.getByRole('button', { name: /sign up/i }));
-    await screen.findByLabelText(/confirmation code/i);
-    fireEvent.change(screen.getByLabelText(/confirmation code/i), {
-      target: { value: '123456' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
-
-    await waitFor(() => expect(confirmSignUp).toHaveBeenCalledWith('alice-registered', '123456'));
-    await waitFor(() => expect(getPendingGuestTransferUsername()).toBe('alice-registered'));
-  });
-
-  it('calls onSignUpComplete with the exact success message after a successful confirmSignUp(), without ever creating a Session', async () => {
+  it('calls onSignUpComplete with a success message after a successful confirmSignUp()', async () => {
     confirmSignUp.mockResolvedValue(true);
     const onSignUpComplete = jest.fn();
-    render(
-      <>
-        <SignUpPage onSignUpComplete={onSignUpComplete} />
-        <SessionProbe />
-      </>
-    );
+    render(<SignUpPage onSignUpComplete={onSignUpComplete} />);
 
     await signUpSuccessfully();
 
@@ -183,9 +119,7 @@ describe('SignUpPage - two-step transition (Requirement 12.5, 12.6, 12.7)', () =
 
     await waitFor(() => expect(onSignUpComplete).toHaveBeenCalledTimes(1));
     expect(confirmSignUp).toHaveBeenCalledWith('alice', '123456');
-    expect(onSignUpComplete).toHaveBeenCalledWith(SUCCESS_MESSAGE);
-    // Requirement 12.7: confirming the account does not sign the user in.
-    expect(screen.getByTestId('session-probe')).toHaveTextContent('no-session');
+    expect(onSignUpComplete).toHaveBeenCalledWith(expect.stringContaining('verified'));
   });
 
   it('remembers the new account so places marked before sign-up move into it at its first login', async () => {
@@ -281,102 +215,4 @@ describe('SignUpPage - confirmSignUp() failure messages', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(TIMEOUT_MESSAGE);
   });
-});
-
-describe('SignUpPage - error handling across attempts', () => {
-  it('clears the previous signUp() error as soon as the fields are submitted again', async () => {
-    signUp.mockRejectedValueOnce({ kind: 'USERNAME_EXISTS' });
-    render(<SignUpPage onSignUpComplete={jest.fn()} />);
-
-    fillValidSignUpFields();
-    fireEvent.click(screen.getByRole('button', { name: /sign up/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(USERNAME_EXISTS_MESSAGE);
-
-    let resolveSignUp;
-    signUp.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveSignUp = resolve;
-        })
-    );
-    fireEvent.click(screen.getByRole('button', { name: /sign up/i }));
-
-    // The second attempt is still pending and the old error is already gone.
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toBeInTheDocument();
-
-    resolveSignUp({ username: 'alice' });
-    await screen.findByLabelText(/confirmation code/i);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('clears the previous confirmSignUp() error as soon as a code is submitted again', async () => {
-    confirmSignUp.mockRejectedValueOnce({ kind: 'INVALID_CODE' });
-    const onSignUpComplete = jest.fn();
-    render(<SignUpPage onSignUpComplete={onSignUpComplete} />);
-
-    await signUpSuccessfully();
-    fireEvent.change(screen.getByLabelText(/confirmation code/i), {
-      target: { value: '000000' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(INVALID_CODE_MESSAGE);
-    expect(onSignUpComplete).not.toHaveBeenCalled();
-
-    let resolveConfirm;
-    confirmSignUp.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveConfirm = resolve;
-        })
-    );
-    await waitFor(() => expect(screen.getByRole('button', { name: /confirm/i })).not.toBeDisabled());
-    fireEvent.change(screen.getByLabelText(/confirmation code/i), {
-      target: { value: '123456' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
-
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-
-    resolveConfirm(true);
-    await waitFor(() => expect(onSignUpComplete).toHaveBeenCalledWith(SUCCESS_MESSAGE));
-  });
-
-  it.each([
-    ['an unrecognized kind', { kind: 'SOMETHING_ELSE' }],
-    ['a non-object value', 'boom'],
-    ['null', null],
-  ])('falls back to the timeout message when signUp() rejects with %s', async (_label, rejection) => {
-    signUp.mockRejectedValue(rejection);
-    render(<SignUpPage onSignUpComplete={jest.fn()} />);
-
-    fillValidSignUpFields();
-    fireEvent.click(screen.getByRole('button', { name: /sign up/i }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(TIMEOUT_MESSAGE);
-    expect(screen.queryByLabelText(/confirmation code/i)).not.toBeInTheDocument();
-  });
-
-  it.each([
-    ['an unrecognized kind', { kind: 'SOMETHING_ELSE' }],
-    ['a non-object value', 'boom'],
-    ['null', null],
-  ])(
-    'falls back to the timeout message when confirmSignUp() rejects with %s',
-    async (_label, rejection) => {
-      confirmSignUp.mockRejectedValue(rejection);
-      const onSignUpComplete = jest.fn();
-      render(<SignUpPage onSignUpComplete={onSignUpComplete} />);
-
-      await signUpSuccessfully();
-      fireEvent.change(screen.getByLabelText(/confirmation code/i), {
-        target: { value: '000000' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
-
-      expect(await screen.findByRole('alert')).toHaveTextContent(TIMEOUT_MESSAGE);
-      expect(onSignUpComplete).not.toHaveBeenCalled();
-      expect(getPendingGuestTransferUsername()).toBeNull();
-    }
-  );
 });

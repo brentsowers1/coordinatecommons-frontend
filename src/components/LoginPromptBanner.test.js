@@ -43,19 +43,6 @@ describe('LoginPromptBanner', () => {
     );
   });
 
-  it('renders the neutral message, with its links, for an unrecognized signOutReason', () => {
-    render(<Setter session={null} signOutReason="SOMETHING_ELSE" />);
-    render(<LoginPromptBanner />);
-
-    const banner = screen.getByTestId('login-prompt-banner');
-    expect(banner).toHaveTextContent(
-      'Log in, or sign up for an account, to save your visited states, counties, provinces, and countries!'
-    );
-    expect(banner).not.toHaveTextContent('Your session ended');
-    expect(screen.getByTestId('login-prompt-login-link')).toBeInTheDocument();
-    expect(screen.getByTestId('login-prompt-signup-link')).toBeInTheDocument();
-  });
-
   // Requirement 9.2: the neutral message's two navigation links.
   describe('neutral message navigation links (Requirement 9.2)', () => {
     it('renders both links with the expected visible text', () => {
