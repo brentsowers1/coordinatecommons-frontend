@@ -43,11 +43,13 @@ import {
   MapView,
   COUNTY_INITIAL_CENTER,
   focusCountyMapAtMinimumZoom,
+  setMapMinimumZoomForCategory,
   countyRegionsFromFeatureCollection,
 } from './MapView';
 import { useGoogleMapsLoader, GOOGLE_MAPS_SCRIPT_ID } from './useGoogleMapsLoader';
 import { usePlaceBoundariesLoader } from '../data/placeBoundaries';
 import { useSelectedPlaceCategory, useInfoPanelPlaceId, useSession } from '../state/sharedState';
+import { COUNTY_MINIMUM_ZOOM } from '../state/useViewportCountyBoundaries';
 
 function resetGoogleMapsLoaderSingleton() {
   function ResetHarness() {
@@ -172,6 +174,16 @@ describe('MapView county viewport focus', () => {
 
     expect(map.setCenter).toHaveBeenCalledWith(COUNTY_INITIAL_CENTER);
     expect(map.setZoom).toHaveBeenCalledWith(5);
+  });
+
+  it('sets a county-specific minimum zoom and restores the normal minimum for other categories', () => {
+    const map = { setOptions: jest.fn() };
+
+    setMapMinimumZoomForCategory(map, true);
+    setMapMinimumZoomForCategory(map, false);
+
+    expect(map.setOptions).toHaveBeenNthCalledWith(1, { minZoom: COUNTY_MINIMUM_ZOOM });
+    expect(map.setOptions).toHaveBeenNthCalledWith(2, { minZoom: 0 });
   });
 
   it('preserves a map that is already at county detail', () => {
