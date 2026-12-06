@@ -29,6 +29,20 @@ describe('PublicPlacesPage', () => {
     expect(screen.getByTestId('mock-public-map-page')).toHaveTextContent('alice');
   });
 
+  it.each([
+    ['us-state', 'US States'],
+    ['us-county', 'US Counties'],
+    ['canada-state', 'Canadian Provinces'],
+    ['country', 'Countries'],
+  ])('names the %s place type in the heading and selects that category', (placeCategory, label) => {
+    render(<PublicPlacesPage username="bob" placeCategory={placeCategory} />);
+
+    expect(mockSetSelectedPlaceCategory).toHaveBeenCalledWith(placeCategory);
+    expect(
+      screen.getByRole('heading', { level: 1, name: `bob's visited ${label}` })
+    ).toBeInTheDocument();
+  });
+
   it('shows guest login and sign-up links that navigate to their respective pages', () => {
     const onRequestLogin = jest.fn();
     const onRequestSignUp = jest.fn();
@@ -49,13 +63,15 @@ describe('PublicPlacesPage', () => {
     expect(signUpLink).toHaveAttribute('href', '/signup');
     expect(signUpLink).toHaveTextContent('sign up for your own account');
 
-    fireEvent.click(loginLink);
-    fireEvent.click(signUpLink);
+    // fireEvent returns false when preventDefault() was called, so the browser
+    // does not follow the href (the app navigates itself).
+    expect(fireEvent.click(loginLink)).toBe(false);
+    expect(fireEvent.click(signUpLink)).toBe(false);
     expect(onRequestLogin).toHaveBeenCalledTimes(1);
     expect(onRequestSignUp).toHaveBeenCalledTimes(1);
   });
 
-  it('does not show the guest sign-up invitation for signed-in viewers', () => {
+  it('hides the login and sign-up prompt by default', () => {
     render(<PublicPlacesPage username="alice" placeCategory="country" />);
 
     expect(screen.queryByTestId('public-places-login-link')).not.toBeInTheDocument();

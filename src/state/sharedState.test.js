@@ -1,95 +1,66 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+﻿import { renderHook } from '@testing-library/react';
 import {
   useSession,
   useSelectedPlaceCategory,
   useVisitedPlaceIdsByCategory,
+  useLocalSaveNotice,
+  useGuestTransferNotice,
   useInfoPanelPlaceId,
   usePendingPlaceIds,
   useToastError,
+  useSignOutReason,
 } from './sharedState';
+import { PLACE_CATEGORIES } from '../routing/routes';
 
-/**
- * Generic test component that renders the current value of a shared state
- * hook (JSON-stringified) and a button to set it to a provided next value.
- */
-function makeHarness(useHook, nextValue) {
-  return function Harness() {
-    const [value, setValue] = useHook();
-    return (
-      <div>
-        <span data-testid="value">{JSON.stringify(value)}</span>
-        <button onClick={() => setValue(nextValue)}>set</button>
-      </div>
-    );
-  };
-}
+// These tests only check the initial values the app relies on. Reading and
+// writing a shared value is the make-shared-state-hook library's behavior, and
+// seeding the visited places from local storage is covered by
+// sharedState.guestMarks.test.js.
+describe('sharedState default values', () => {
+  const emptyByCategory = () => Object.fromEntries(PLACE_CATEGORIES.map((category) => [category, {}]));
 
-describe('sharedState hooks', () => {
-  test('useSession can be read and set', () => {
-    const Harness = makeHarness(useSession, { username: 'alice', accessToken: 'token', expiresAt: 123 });
-    render(<Harness />);
-    expect(screen.getByTestId('value').textContent).toBe(JSON.stringify(null));
-    fireEvent.click(screen.getByText('set'));
-    expect(screen.getByTestId('value').textContent).toBe(
-      JSON.stringify({ username: 'alice', accessToken: 'token', expiresAt: 123 })
-    );
+  test('useSession starts signed out', () => {
+    const { result } = renderHook(() => useSession());
+    expect(result.current[0]).toBeNull();
   });
 
-  test('useSelectedPlaceCategory defaults to us-state and can be set', () => {
-    const Harness = makeHarness(useSelectedPlaceCategory, 'canada-state');
-    render(<Harness />);
-    expect(screen.getByTestId('value').textContent).toBe(JSON.stringify('us-state'));
-    fireEvent.click(screen.getByText('set'));
-    expect(screen.getByTestId('value').textContent).toBe(JSON.stringify('canada-state'));
+  test('useSelectedPlaceCategory defaults to us-state', () => {
+    const { result } = renderHook(() => useSelectedPlaceCategory());
+    expect(result.current[0]).toBe('us-state');
   });
 
-  test('useVisitedPlaceIdsByCategory can be read and set', () => {
-    const Harness = makeHarness(useVisitedPlaceIdsByCategory, {
-      'us-state': { CA: true },
-      'us-county': {},
-      'canada-state': {},
-      country: {},
-    });
-    render(<Harness />);
-    expect(screen.getByTestId('value').textContent).toBe(
-      JSON.stringify({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} })
-    );
-    fireEvent.click(screen.getByText('set'));
-    expect(screen.getByTestId('value').textContent).toBe(
-      JSON.stringify({ 'us-state': { CA: true }, 'us-county': {}, 'canada-state': {}, country: {} })
-    );
+  test('useVisitedPlaceIdsByCategory starts with an empty slice for every category when nothing is saved locally', () => {
+    const { result } = renderHook(() => useVisitedPlaceIdsByCategory());
+    expect(result.current[0]).toEqual(emptyByCategory());
   });
 
-  test('useInfoPanelPlaceId can be read and set', () => {
-    const Harness = makeHarness(useInfoPanelPlaceId, 'CA');
-    render(<Harness />);
-    expect(screen.getByTestId('value').textContent).toBe(JSON.stringify(null));
-    fireEvent.click(screen.getByText('set'));
-    expect(screen.getByTestId('value').textContent).toBe(JSON.stringify('CA'));
+  test('useLocalSaveNotice starts with no notice', () => {
+    const { result } = renderHook(() => useLocalSaveNotice());
+    expect(result.current[0]).toBeNull();
   });
 
-  test('usePendingPlaceIds can be read and set', () => {
-    const Harness = makeHarness(usePendingPlaceIds, {
-      'us-state': { CA: true },
-      'us-county': {},
-      'canada-state': {},
-      country: {},
-    });
-    render(<Harness />);
-    expect(screen.getByTestId('value').textContent).toBe(
-      JSON.stringify({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} })
-    );
-    fireEvent.click(screen.getByText('set'));
-    expect(screen.getByTestId('value').textContent).toBe(
-      JSON.stringify({ 'us-state': { CA: true }, 'us-county': {}, 'canada-state': {}, country: {} })
-    );
+  test('useGuestTransferNotice starts with no notice', () => {
+    const { result } = renderHook(() => useGuestTransferNotice());
+    expect(result.current[0]).toBeNull();
   });
 
-  test('useToastError can be read and set', () => {
-    const Harness = makeHarness(useToastError, 'update did not save');
-    render(<Harness />);
-    expect(screen.getByTestId('value').textContent).toBe(JSON.stringify(null));
-    fireEvent.click(screen.getByText('set'));
-    expect(screen.getByTestId('value').textContent).toBe(JSON.stringify('update did not save'));
+  test('useInfoPanelPlaceId starts with no place selected', () => {
+    const { result } = renderHook(() => useInfoPanelPlaceId());
+    expect(result.current[0]).toBeNull();
+  });
+
+  test('usePendingPlaceIds starts with an empty slice for every category', () => {
+    const { result } = renderHook(() => usePendingPlaceIds());
+    expect(result.current[0]).toEqual(emptyByCategory());
+  });
+
+  test('useToastError starts with no error', () => {
+    const { result } = renderHook(() => useToastError());
+    expect(result.current[0]).toBeNull();
+  });
+
+  test('useSignOutReason starts with no reason', () => {
+    const { result } = renderHook(() => useSignOutReason());
+    expect(result.current[0]).toBeNull();
   });
 });

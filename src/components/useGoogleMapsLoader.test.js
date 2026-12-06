@@ -17,13 +17,29 @@
 // API in `beforeEach`.
 
 import React from 'react';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, act } from '@testing-library/react';
 
 import { useGoogleMapsLoader, GOOGLE_MAPS_SCRIPT_ID } from './useGoogleMapsLoader';
+
+jest.mock('../config', () => ({
+  config: { googleMaps: { apiKey: 'test-maps-api-key' } },
+}));
 
 function Harness() {
   const { status } = useGoogleMapsLoader();
   return <div data-testid="status">{status}</div>;
+}
+
+function RetryHarness() {
+  const { status, retry } = useGoogleMapsLoader();
+  return (
+    <div>
+      <div data-testid="status">{status}</div>
+      <button type="button" onClick={retry}>
+        retry
+      </button>
+    </div>
+  );
 }
 
 function resetGoogleMapsLoaderSingleton() {
@@ -56,8 +72,25 @@ function getMapScriptTag() {
   return scriptTag;
 }
 
+function getStatus() {
+  return screen.getByTestId('status').textContent;
+}
+
+function installBootstrap(importLibrary) {
+  window.google = { maps: { importLibrary } };
+  return importLibrary;
+}
+
+// Lets already-resolved promise callbacks (the loader's `.then`/`.catch`)
+// run inside act() without advancing any timers.
+async function flushMicrotasks() {
+  await act(async () => {});
+}
+
 describe('useGoogleMapsLoader - script.onload bootstrap-readiness race', () => {
   it('reaches status "ready" when importLibrary attaches shortly after onload fires, instead of failing immediately', async () => {
+    jest.useFakeTimers();
+
     render(<Harness />);
     const scriptTag = getMapScriptTag();
 
@@ -72,27 +105,27 @@ describe('useGoogleMapsLoader - script.onload bootstrap-readiness race', () => {
 
     // Must not have jumped straight to 'error' just because the bootstrap
     // wasn't attached on the very first synchronous check.
-    expect(screen.getByTestId('status').textContent).toBe('loading');
+    expect(getStatus()).toBe('loading');
 
-    // Shortly after, the bootstrap actually lands (well within the loader's
-    // polling window).
-    setTimeout(() => {
-      window.google = {
-        maps: {
-          importLibrary: jest.fn().mockResolvedValue({}),
-        },
-      };
-    }, 20);
+    // Shortly after (but before the first 50ms poll), the bootstrap lands,
+    // well within the loader's polling window.
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    const importLibrary = installBootstrap(jest.fn().mockResolvedValue({}));
+    expect(getStatus()).toBe('loading');
 
-    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('ready'));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(50);
+    });
+
+    expect(importLibrary).toHaveBeenCalledWith('maps');
+    expect(getStatus()).toBe('ready');
   });
 
-  it('resolves immediately with no delay when importLibrary is already attached before onload fires', async () => {
-    window.google = {
-      maps: {
-        importLibrary: jest.fn().mockResolvedValue({}),
-      },
-    };
+  it('becomes ready after microtasks alone (no timers advanced) when importLibrary is already attached before onload fires', async () => {
+    jest.useFakeTimers();
+    const importLibrary = installBootstrap(jest.fn().mockResolvedValue({}));
 
     render(<Harness />);
     const scriptTag = getMapScriptTag();
@@ -100,8 +133,11 @@ describe('useGoogleMapsLoader - script.onload bootstrap-readiness race', () => {
     act(() => {
       scriptTag.onload();
     });
+    expect(importLibrary).toHaveBeenCalledWith('maps');
 
-    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('ready'));
+    await flushMicrotasks();
+
+    expect(getStatus()).toBe('ready');
   });
 
   it('falls back to status "error" if the bootstrap never attaches within the polling window (genuine failure)', async () => {
@@ -116,12 +152,136 @@ describe('useGoogleMapsLoader - script.onload bootstrap-readiness race', () => {
       scriptTag.onload();
     });
 
-    expect(screen.getByTestId('status').textContent).toBe('loading');
+    expect(getStatus()).toBe('loading');
 
     await act(async () => {
       await jest.advanceTimersByTimeAsync(1000);
     });
 
-    expect(screen.getByTestId('status').textContent).toBe('error');
+    expect(getStatus()).toBe('error');
+  });
+});
+
+describe('useGoogleMapsLoader - script tag', () => {
+  it('injects one async script whose src carries the configured API key and loading=async', () => {
+    render(<Harness />);
+
+    const scriptTag = getMapScriptTag();
+    expect(scriptTag.tagName).toBe('SCRIPT');
+    expect(scriptTag.parentElement).toBe(document.head);
+    expect(scriptTag.async).toBe(true);
+
+    const url = new URL(scriptTag.src);
+    expect(url.origin + url.pathname).toBe('https://maps.googleapis.com/maps/api/js');
+    expect(url.searchParams.get('key')).toBe('test-maps-api-key');
+    expect(url.searchParams.get('loading')).toBe('async');
+  });
+
+  it('shares a single script tag and one status across multiple hook instances', async () => {
+    const importLibrary = installBootstrap(jest.fn().mockResolvedValue({}));
+
+    render(
+      <>
+        <Harness />
+        <Harness />
+      </>,
+    );
+
+    expect(document.querySelectorAll(`#${GOOGLE_MAPS_SCRIPT_ID}`)).toHaveLength(1);
+    expect(screen.getAllByTestId('status').map((el) => el.textContent)).toEqual([
+      'loading',
+      'loading',
+    ]);
+
+    act(() => {
+      getMapScriptTag().onload();
+    });
+    await flushMicrotasks();
+
+    expect(importLibrary).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByTestId('status').map((el) => el.textContent)).toEqual([
+      'ready',
+      'ready',
+    ]);
+  });
+});
+
+describe('useGoogleMapsLoader - failures and retry', () => {
+  it('reports status "error" when the script tag fails to load', () => {
+    render(<Harness />);
+    const scriptTag = getMapScriptTag();
+
+    act(() => {
+      scriptTag.onerror();
+    });
+
+    expect(getStatus()).toBe('error');
+  });
+
+  it('reports status "error" when importLibrary("maps") rejects', async () => {
+    const importLibrary = installBootstrap(jest.fn().mockRejectedValue(new Error('blocked')));
+
+    render(<Harness />);
+    act(() => {
+      getMapScriptTag().onload();
+    });
+    await flushMicrotasks();
+
+    expect(importLibrary).toHaveBeenCalledWith('maps');
+    expect(getStatus()).toBe('error');
+  });
+
+  it('retry after a script load failure replaces the script tag, goes back to loading, and can then succeed', async () => {
+    render(<RetryHarness />);
+    const failedScriptTag = getMapScriptTag();
+    act(() => {
+      failedScriptTag.onerror();
+    });
+    expect(getStatus()).toBe('error');
+
+    act(() => {
+      screen.getByRole('button', { name: 'retry' }).click();
+    });
+
+    expect(getStatus()).toBe('loading');
+    const newScriptTag = getMapScriptTag();
+    expect(newScriptTag).not.toBe(failedScriptTag);
+    expect(failedScriptTag.isConnected).toBe(false);
+    expect(document.querySelectorAll(`#${GOOGLE_MAPS_SCRIPT_ID}`)).toHaveLength(1);
+
+    installBootstrap(jest.fn().mockResolvedValue({}));
+    act(() => {
+      newScriptTag.onload();
+    });
+    await flushMicrotasks();
+
+    expect(getStatus()).toBe('ready');
+  });
+
+  it('retry after importLibrary rejects re-imports the library without injecting a second script tag', async () => {
+    const importLibrary = installBootstrap(
+      jest.fn().mockRejectedValueOnce(new Error('blocked')).mockResolvedValue({}),
+    );
+
+    render(<RetryHarness />);
+    const scriptTag = getMapScriptTag();
+    act(() => {
+      scriptTag.onload();
+    });
+    await flushMicrotasks();
+    expect(getStatus()).toBe('error');
+
+    act(() => {
+      screen.getByRole('button', { name: 'retry' }).click();
+    });
+    expect(getStatus()).toBe('loading');
+
+    await flushMicrotasks();
+
+    expect(importLibrary).toHaveBeenCalledTimes(2);
+    expect(importLibrary).toHaveBeenNthCalledWith(2, 'maps');
+    expect(getStatus()).toBe('ready');
+    expect(document.querySelectorAll(`#${GOOGLE_MAPS_SCRIPT_ID}`)).toHaveLength(1);
+    expect(getMapScriptTag()).toBe(scriptTag);
   });
 });

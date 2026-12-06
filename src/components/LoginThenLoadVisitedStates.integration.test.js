@@ -11,8 +11,9 @@
 //     states fetch) -> user clicks LoginPromptBanner's "Log in" link
 //     -> LoginPage/LoginForm
 //       -> authenticationService.login() (mocked) resolves a Session
-//         -> LoginPage's handleLoginSuccess sets useSession + clears the
-//            'us-state' slice of useVisitedPlaceIdsByCategory
+//         -> LoginPage discards the guest marks (shared store and
+//            localStorage), clears the visited-place cache, and sets
+//            useSession
 //           -> AuthGate observes session !== null, switches back to MapPage
 //             -> MapView (now with a non-null session) mounts
 //               useVisitedStatesLoader(session), which calls
@@ -35,7 +36,16 @@ import { render, screen, fireEvent, waitFor, act, within } from '@testing-librar
 
 import { AuthGate } from './AuthGate';
 import { GOOGLE_MAPS_SCRIPT_ID } from './useGoogleMapsLoader';
-import { updateVisitedPlacesCache } from '../state/useVisitedPlacesLoader';
+import {
+  clearVisitedPlacesCache,
+  updateVisitedPlacesCache,
+} from '../state/useVisitedPlacesLoader';
+import {
+  GUEST_VISITED_PLACES_STORAGE_KEY,
+  emptyVisitedPlaceIds,
+  loadGuestVisitedPlaceIds,
+  setGuestPlaceVisited,
+} from '../state/guestVisitedPlacesStorage';
 import {
   useSession,
   useVisitedPlaceIdsByCategory,
@@ -100,8 +110,8 @@ function resetSharedState() {
     const [, setToastError] = useToastError();
     React.useEffect(() => {
       setSession(null);
-      setVisitedPlaceIdsByCategory({ 'us-state': {}, 'canada-state': {}, country: {} });
-      setPendingPlaceIds({ 'us-state': {}, 'canada-state': {}, country: {} });
+      setVisitedPlaceIdsByCategory(emptyVisitedPlaceIds());
+      setPendingPlaceIds(emptyVisitedPlaceIds());
       setToastError(null);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -111,7 +121,13 @@ function resetSharedState() {
   unmount();
 }
 
+// A guest's marks, as they exist after the map clicks: in the shared store and
+// in localStorage (see guestVisitedPlacesStorage.js).
 function seedGuestVisitedStates(visitedStateIds) {
+  Object.keys(visitedStateIds).forEach((stateId) => {
+    setGuestPlaceVisited('us-state', stateId, true);
+  });
+
   function Seed() {
     const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
     React.useEffect(() => {
@@ -126,7 +142,6 @@ function seedGuestVisitedStates(visitedStateIds) {
 
   const { unmount } = render(<Seed />);
   unmount();
-  updateVisitedPlacesCache('us-state', visitedStateIds);
 }
 
 // Probe reading the SHARED useVisitedPlaceIdsByCategory store (the
@@ -171,12 +186,20 @@ function getMapScriptTag() {
   return scriptTag;
 }
 
+function getVisitFetchCalls() {
+  return global.fetch.mock.calls.filter(([url]) => typeof url === 'string' && url.includes('/visit'));
+}
+
 beforeEach(() => {
+  window.localStorage.clear();
+  clearVisitedPlacesCache();
   login.mockReset();
   resetSharedState();
 });
 
 afterEach(() => {
+  window.localStorage.clear();
+  clearVisitedPlacesCache();
   delete window.google;
   global.fetch = undefined;
   document.querySelectorAll(`#${GOOGLE_MAPS_SCRIPT_ID}`).forEach((scriptTag) => scriptTag.remove());
@@ -232,13 +255,22 @@ describe('Login followed by the Requirement 4 load (integration)', () => {
     // initial guest render.
     await waitFor(() => expect(screen.getByTestId('map-view')).toBeInTheDocument());
 
-    // Simulate a guest map click: it has added a local mark to shared state
-    // and to the pre-existing loader cache. Login must discard both before
-    // requesting the authenticated user's records.
+    // Guest phase never asks the API for visited places.
+    expect(getVisitFetchCalls()).toHaveLength(0);
+
+    // Simulate a guest who marked Nevada: the mark is in the shared store and
+    // in localStorage. Login must discard both.
     seedGuestVisitedStates({ NV: true });
     expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe(
       JSON.stringify({ NV: true })
     );
+    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ NV: true });
+
+    // Current source never caches guest clicks. This stale cache entry stands
+    // in for a result left over from a previous signed-in session in this tab;
+    // login must clear it (clearVisitedPlacesCache) so the new user's records
+    // are requested instead of this entry being reused.
+    updateVisitedPlacesCache('us-state', { NV: true });
 
     // Trigger the login prompt link.
     fireEvent.click(screen.getByTestId('login-prompt-login-link'));
@@ -291,9 +323,13 @@ describe('Login followed by the Requirement 4 load (integration)', () => {
     // Authorization header carrying the new session's access token),
     // confirming the load was genuinely triggered post-login rather than
     // the store being populated some other way.
-    const visitCalls = global.fetch.mock.calls.filter(([url]) => url.includes('/visit'));
+    const visitCalls = getVisitFetchCalls();
     expect(visitCalls.length).toBeGreaterThan(0);
     const [, visitRequestInit] = visitCalls[visitCalls.length - 1];
     expect(visitRequestInit.headers.Authorization).toBe('test-access-token');
+
+    // The guest's mark is gone from localStorage too, not just from the store.
+    expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
+    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({});
   });
 });

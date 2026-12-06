@@ -9,6 +9,7 @@ import { render, screen } from '@testing-library/react';
 
 import { PlaceVisitStatusLists } from './PlaceVisitStatusLists';
 import { useVisitedPlaceIdsByCategory, useSelectedPlaceCategory } from '../state/sharedState';
+import { emptyVisitedPlaceIds } from '../state/guestVisitedPlacesStorage';
 
 const CA_REGION = { placeId: 'CA', name: 'California' };
 const NY_REGION = { placeId: 'NY', name: 'New York' };
@@ -18,7 +19,7 @@ function Setter({ visitedStateIds, selectedPlaceCategory }) {
   const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
   React.useEffect(() => {
-    setVisitedPlaceIdsByCategory({ 'us-state': visitedStateIds, 'canada-state': {}, country: {} });
+    setVisitedPlaceIdsByCategory({ ...emptyVisitedPlaceIds(), 'us-state': visitedStateIds });
     if (selectedPlaceCategory != null) {
       setSelectedPlaceCategory(selectedPlaceCategory);
     }
@@ -31,24 +32,22 @@ function setUpSharedState({ visitedStateIds = {}, selectedPlaceCategory } = {}) 
   render(<Setter visitedStateIds={visitedStateIds} selectedPlaceCategory={selectedPlaceCategory} />);
 }
 
+// Puts the module-scoped shared state back to its defaults (the harness is
+// unmounted straight away).
+function resetSharedState() {
+  const { unmount } = render(<Setter visitedStateIds={{}} selectedPlaceCategory="us-state" />);
+  unmount();
+}
+
+beforeEach(() => {
+  resetSharedState();
+});
+
+afterEach(() => {
+  resetSharedState();
+});
+
 describe('PlaceVisitStatusLists', () => {
-  afterEach(() => {
-    // Reset useSelectedPlaceCategory back to its default between tests,
-    // since it lives at module scope and persists across tests in this
-    // file (same convention as the Setter harness for the other hooks).
-    setUpSharedState({ visitedStateIds: {}, selectedPlaceCategory: 'us-state' });
-  });
-
-  it('renders both columns with the correct test-ids', () => {
-    setUpSharedState({ visitedStateIds: { CA: true } });
-
-    render(<PlaceVisitStatusLists regions={REGIONS} />);
-
-    expect(screen.getByTestId('visited-states-lists')).toBeInTheDocument();
-    expect(screen.getByTestId('visited-states-list')).toBeInTheDocument();
-    expect(screen.getByTestId('not-visited-states-list')).toBeInTheDocument();
-  });
-
   it('places a region whose stateId is in visitedStateIds in the visited list and not the not-visited list', () => {
     setUpSharedState({ visitedStateIds: { CA: true } });
 
@@ -119,9 +118,9 @@ describe('PlaceVisitStatusLists', () => {
       const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
       React.useEffect(() => {
         setVisitedPlaceIdsByCategory({
+          ...emptyVisitedPlaceIds(),
           'us-state': { CA: true },
           'canada-state': { NY: true },
-          country: {},
         });
         setSelectedPlaceCategory('canada-state');
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -136,5 +135,85 @@ describe('PlaceVisitStatusLists', () => {
     expect(screen.getByTestId('visited-state-item-NY')).toBeInTheDocument();
     expect(screen.queryByTestId('visited-state-item-CA')).not.toBeInTheDocument();
     expect(screen.getByTestId('not-visited-state-item-CA')).toBeInTheDocument();
+  });
+});
+
+describe('PlaceVisitStatusLists - county lists', () => {
+  const MAXIMUM_ROWS = 50;
+  const VISITED_COUNT = 60;
+  const NOT_VISITED_COUNT = 55;
+
+  // Names are zero-padded so the component's alphabetical order matches the
+  // numeric order.
+  function countyRegions(prefix, count) {
+    return Array.from({ length: count }, (_, index) => {
+      const number = String(index + 1).padStart(3, '0');
+      return { placeId: `${prefix}${number}`, name: `${prefix} County ${number}` };
+    });
+  }
+
+  const VISITED_COUNTIES = countyRegions('V', VISITED_COUNT);
+  const NOT_VISITED_COUNTIES = countyRegions('N', NOT_VISITED_COUNT);
+  const ALL_COUNTIES = [...VISITED_COUNTIES, ...NOT_VISITED_COUNTIES];
+  const VISITED_IDS = Object.fromEntries(VISITED_COUNTIES.map(({ placeId }) => [placeId, true]));
+
+  it('shows at most 50 entries in each column, keeping the first alphabetically', () => {
+    setUpSharedState({ visitedStateIds: {}, selectedPlaceCategory: 'us-county' });
+
+    render(
+      <PlaceVisitStatusLists
+        regions={ALL_COUNTIES}
+        isCounty
+        visitedPlaceIdsOverride={VISITED_IDS}
+      />
+    );
+
+    const visitedItems = screen.getByTestId('visited-states-list').querySelectorAll('li');
+    const notVisitedItems = screen.getByTestId('not-visited-states-list').querySelectorAll('li');
+    expect(visitedItems).toHaveLength(MAXIMUM_ROWS);
+    expect(notVisitedItems).toHaveLength(MAXIMUM_ROWS);
+
+    expect(screen.getByTestId('visited-state-item-V001')).toBeInTheDocument();
+    expect(screen.getByTestId('visited-state-item-V050')).toBeInTheDocument();
+    expect(screen.queryByTestId('visited-state-item-V051')).not.toBeInTheDocument();
+    expect(screen.getByTestId('not-visited-state-item-N050')).toBeInTheDocument();
+    expect(screen.queryByTestId('not-visited-state-item-N051')).not.toBeInTheDocument();
+  });
+
+  it('does not cap a column that has 50 or fewer entries', () => {
+    render(
+      <PlaceVisitStatusLists
+        regions={countyRegions('V', 3)}
+        isCounty
+        visitedPlaceIdsOverride={{ V001: true, V002: true, V003: true }}
+      />
+    );
+
+    expect(screen.getByTestId('visited-states-list').querySelectorAll('li')).toHaveLength(3);
+    expect(screen.getByText('None yet')).toBeInTheDocument();
+  });
+
+  it('shows the county heading and the "up to 50 counties" explanation', () => {
+    render(<PlaceVisitStatusLists regions={REGIONS} isCounty />);
+
+    expect(screen.getByRole('heading', { name: 'Counties in this map area' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Move or zoom the map to see other counties. Each list shows up to 50 counties.')
+    ).toBeInTheDocument();
+  });
+
+  it('shows neither the county heading nor a row cap for other categories', () => {
+    render(
+      <PlaceVisitStatusLists
+        regions={ALL_COUNTIES}
+        visitedPlaceIdsOverride={VISITED_IDS}
+      />
+    );
+
+    expect(screen.queryByText('Counties in this map area')).not.toBeInTheDocument();
+    expect(screen.getByTestId('visited-states-list').querySelectorAll('li')).toHaveLength(VISITED_COUNT);
+    expect(screen.getByTestId('not-visited-states-list').querySelectorAll('li')).toHaveLength(
+      NOT_VISITED_COUNT
+    );
   });
 });

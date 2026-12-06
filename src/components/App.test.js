@@ -17,4 +17,11 @@ describe('App', () => {
 
     expect(screen.getByTestId('mock-auth-gate')).toBeInTheDocument();
   });
+
+  it('renders nothing besides AuthGate (no wrapper or provider of its own)', () => {
+    const { container } = render(<App />);
+
+    expect(container.children).toHaveLength(1);
+    expect(container.firstChild).toBe(screen.getByTestId('mock-auth-gate'));
+  });
 });

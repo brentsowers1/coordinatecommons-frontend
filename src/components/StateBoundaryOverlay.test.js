@@ -1,7 +1,7 @@
-// Minimal smoke test for StateBoundaryOverlay (task 12.5). Comprehensive
-// coverage (exact polygon count, color-update timing) is deferred to tasks
-// 12.6/12.7 per tasks.md; this just confirms rendering, hit-testing wiring,
-// and cleanup don't crash and behave as expected against a stubbed Maps API.
+// Tests for StateBoundaryOverlay against a stubbed Maps API: polygon
+// construction, the map's click/mousemove/mouseout hit-testing, hover styling,
+// fill-color updates, and teardown of the polygons and map listeners when the
+// overlay unmounts or its map/regions change.
 
 import React from 'react';
 import fc from 'fast-check';
@@ -19,6 +19,7 @@ import {
   useVisitedPlaceIdsByCategory,
   useSelectedPlaceCategory,
 } from '../state/sharedState';
+import { emptyVisitedPlaceIds } from '../state/guestVisitedPlacesStorage';
 import { VISITED_FILL_COLOR, NOT_VISITED_FILL_COLOR } from './resolveFillColor';
 
 const REGIONS = [
@@ -48,17 +49,42 @@ const REGIONS = [
   },
 ];
 
+const OTHER_REGIONS = [
+  {
+    placeId: 'OR',
+    name: 'Oregon',
+    polygons: [
+      [
+        [40, 40],
+        [50, 40],
+        [50, 50],
+        [40, 50],
+      ],
+    ],
+  },
+];
+
 function makeFakeMap() {
   const listeners = {};
+  const listenerHandles = [];
   return {
     addListener: jest.fn((eventName, handler) => {
       listeners[eventName] = handler;
-      return { remove: jest.fn() };
+      const handle = { eventName, remove: jest.fn() };
+      listenerHandles.push(handle);
+      return handle;
     }),
+    listenerHandles,
     trigger(eventName, event) {
       listeners[eventName](event);
     },
   };
+}
+
+// The initial fill-color effect calls setOptions once per polygon on mount;
+// tests about hover styling start counting after that.
+function clearSetOptionsCalls(polygons) {
+  polygons.forEach((polygon) => polygon.setOptions.mockClear());
 }
 
 function makeFakePolygon() {
@@ -82,8 +108,37 @@ function setUpFakeGoogleMaps() {
   return polygons;
 }
 
+// The shared-state hooks are module-scoped, so seed them before rendering
+// (a harness that is mounted and unmounted first) and put them back to their
+// defaults around every test.
+function seedSharedState({
+  selectedPlaceCategory = 'us-state',
+  visitedPlaceIdsByCategory = emptyVisitedPlaceIds(),
+} = {}) {
+  function Harness() {
+    const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
+    const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
+    const [, setInfoPanelPlaceId] = useInfoPanelPlaceId();
+    React.useEffect(() => {
+      setSelectedPlaceCategory(selectedPlaceCategory);
+      setVisitedPlaceIdsByCategory(visitedPlaceIdsByCategory);
+      setInfoPanelPlaceId(null);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+  }
+
+  const { unmount } = render(<Harness />);
+  unmount();
+}
+
+beforeEach(() => {
+  seedSharedState();
+});
+
 afterEach(() => {
   delete window.google;
+  seedSharedState();
 });
 
 describe('StateBoundaryOverlay - smoke test', () => {
@@ -106,6 +161,22 @@ describe('StateBoundaryOverlay - smoke test', () => {
 
     expect(() => render(<StateBoundaryOverlay map={map} regions={REGIONS} />)).not.toThrow();
     expect(map.addListener).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['null regions', makeFakeMap(), null],
+    ['an empty region list', makeFakeMap(), []],
+    ['no map', null, REGIONS],
+  ])('constructs nothing and registers no listeners with %s', (_label, map, regions) => {
+    const polygons = setUpFakeGoogleMaps();
+
+    render(<StateBoundaryOverlay map={map} regions={regions} />);
+
+    expect(polygons).toHaveLength(0);
+    expect(window.google.maps.Polygon).not.toHaveBeenCalled();
+    if (map) {
+      expect(map.addListener).not.toHaveBeenCalled();
+    }
   });
 
   it('updates useInfoPanelPlaceId on mousemove hit and clears it on mouseout, on hover-capable devices', () => {
@@ -189,40 +260,46 @@ describe('StateBoundaryOverlay - smoke test', () => {
     expect(polygons[0].options.fillColor).toBe(NOT_VISITED_FILL_COLOR);
     expect(polygons[1].options.fillColor).toBe(VISITED_FILL_COLOR);
   });
+});
 
-  it('updates polygon fill colors when visitedStateIds changes, without recreating polygons', () => {
+describe('StateBoundaryOverlay - polygon construction', () => {
+  it('builds each polygon from its ring as {lat, lng} paths on the map, non-clickable', () => {
     const polygons = setUpFakeGoogleMaps();
     const map = makeFakeMap();
 
-    function Harness() {
-      const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-      React.useEffect(() => {
-        setVisitedPlaceIdsByCategory((previous) => ({ ...previous, 'us-state': { CA: true } }));
-      }, [setVisitedPlaceIdsByCategory]);
-      return <StateBoundaryOverlay map={map} regions={REGIONS} />;
-    }
+    render(<StateBoundaryOverlay map={map} regions={REGIONS} />);
 
-    render(<Harness />);
-
-    expect(polygons).toHaveLength(REGIONS.length);
-    expect(polygons.some((polygon) => polygon.setOptions.mock.calls.length > 0)).toBe(true);
-  });
-
-  it("updates the affected region's fill color synchronously (well within 1 second) via setOptions, without recreating any polygon, when visitedStateIds changes", () => {
-    // useVisitedPlaceIdsByCategory is shared state that persists across
-    // tests in this file, so reset its 'us-state' slice to {} before this
-    // test's own assertions.
-    let resetSetVisitedPlaceIdsByCategory;
-    function ResetHarness() {
-      [, resetSetVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-      return null;
-    }
-    render(<ResetHarness />);
-    act(() => {
-      resetSetVisitedPlaceIdsByCategory({ 'us-state': {}, 'canada-state': {}, country: {} });
+    const [caPolygon, nvPolygon] = polygons;
+    // Region rings are [lng, lat] pairs; the Maps API wants {lat, lng}.
+    expect(nvPolygon.options.paths).toEqual([
+      [
+        { lat: 20, lng: 20 },
+        { lat: 20, lng: 30 },
+        { lat: 30, lng: 30 },
+        { lat: 30, lng: 20 },
+      ],
+    ]);
+    expect(caPolygon.options.paths).toEqual([
+      [
+        { lat: -10, lng: -10 },
+        { lat: -10, lng: 10 },
+        { lat: 10, lng: 10 },
+        { lat: 10, lng: -10 },
+      ],
+    ]);
+    polygons.forEach((polygon) => {
+      expect(polygon.options.map).toBe(map);
+      // A clickable polygon would swallow the click before it reached the
+      // map-level click listener that does the hit-testing.
+      expect(polygon.options.clickable).toBe(false);
+      expect(polygon.options.strokeWeight).toBe(DEFAULT_STROKE_WEIGHT);
+      expect(polygon.options.fillOpacity).toBe(DEFAULT_FILL_OPACITY);
     });
-    cleanup();
+  });
+});
 
+describe('StateBoundaryOverlay - fill colors', () => {
+  it("updates the affected region's fill color synchronously (well within 1 second) via setOptions, without recreating any polygon, when visitedStateIds changes", () => {
     const polygons = setUpFakeGoogleMaps();
     const map = makeFakeMap();
 
@@ -264,24 +341,34 @@ describe('StateBoundaryOverlay - smoke test', () => {
       .filter((fillColor) => fillColor !== NOT_VISITED_FILL_COLOR);
     expect(nvFillColorCalls).toHaveLength(0);
   });
+});
 
+describe('StateBoundaryOverlay - hover', () => {
   it('thickens the hovered region border on mousemove and restores it on mouseout (Requirement 10.9)', () => {
     const polygons = setUpFakeGoogleMaps();
     const map = makeFakeMap();
 
     render(<StateBoundaryOverlay map={map} regions={REGIONS} />);
 
-    const [caPolygon] = polygons;
+    const [caPolygon, nvPolygon] = polygons;
+    clearSetOptionsCalls(polygons);
 
     act(() => {
       map.trigger('mousemove', { latLng: { lat: 0, lng: 0 } });
     });
     expect(caPolygon.setOptions).toHaveBeenCalledWith({ strokeWeight: HOVERED_STROKE_WEIGHT, fillOpacity: HOVERED_FILL_OPACITY });
+    // The region that is not hovered is never touched.
+    expect(nvPolygon.setOptions).not.toHaveBeenCalled();
 
     act(() => {
       map.trigger('mouseout', {});
     });
-    expect(caPolygon.setOptions).toHaveBeenCalledWith({ strokeWeight: DEFAULT_STROKE_WEIGHT, fillOpacity: DEFAULT_FILL_OPACITY });
+    expect(caPolygon.setOptions).toHaveBeenLastCalledWith({ strokeWeight: DEFAULT_STROKE_WEIGHT, fillOpacity: DEFAULT_FILL_OPACITY });
+    expect(nvPolygon.setOptions).not.toHaveBeenCalled();
+  });
+
+  it('makes the hovered region less transparent than the others', () => {
+    expect(HOVERED_FILL_OPACITY).toBeGreaterThan(DEFAULT_FILL_OPACITY);
   });
 
   it('un-thickens the previous region and thickens the new region when the mouse moves directly between regions', () => {
@@ -308,88 +395,133 @@ describe('StateBoundaryOverlay - smoke test', () => {
     expect(nvPolygon.setOptions).toHaveBeenCalledWith({ strokeWeight: HOVERED_STROKE_WEIGHT, fillOpacity: HOVERED_FILL_OPACITY });
   });
 
-  it('applies the configured hover opacity and restores it when the mouse leaves', () => {
+  it('un-thickens the previous region and clears the info panel when the mouse moves to an area outside every region', () => {
     const polygons = setUpFakeGoogleMaps();
     const map = makeFakeMap();
 
-    render(<StateBoundaryOverlay map={map} regions={REGIONS} />);
+    let infoPanelStateId;
+    function Harness() {
+      [infoPanelStateId] = useInfoPanelPlaceId();
+      return <StateBoundaryOverlay map={map} regions={REGIONS} />;
+    }
 
-    expect(DEFAULT_FILL_OPACITY).toBe(0.5);
-    expect(HOVERED_FILL_OPACITY).toBe(0.7);
-    expect(HOVERED_FILL_OPACITY).toBeGreaterThan(DEFAULT_FILL_OPACITY);
+    render(<Harness />);
     const [caPolygon, nvPolygon] = polygons;
+    clearSetOptionsCalls(polygons);
 
     act(() => {
       map.trigger('mousemove', { latLng: { lat: 0, lng: 0 } }); // hits CA
     });
-    expect(caPolygon.setOptions).toHaveBeenCalledWith(
-      expect.objectContaining({ fillOpacity: HOVERED_FILL_OPACITY })
-    );
-    // The region that is not hovered is never made less transparent.
-    expect(nvPolygon.setOptions).not.toHaveBeenCalledWith(
-      expect.objectContaining({ fillOpacity: HOVERED_FILL_OPACITY })
-    );
+    expect(infoPanelStateId).toBe('CA');
+    caPolygon.setOptions.mockClear();
 
     act(() => {
-      map.trigger('mouseout', {});
+      map.trigger('mousemove', { latLng: { lat: 100, lng: 100 } }); // hits nothing
     });
-    expect(caPolygon.setOptions).toHaveBeenLastCalledWith(
-      expect.objectContaining({ fillOpacity: DEFAULT_FILL_OPACITY })
-    );
+
+    expect(caPolygon.setOptions).toHaveBeenCalledWith({ strokeWeight: DEFAULT_STROKE_WEIGHT, fillOpacity: DEFAULT_FILL_OPACITY });
+    expect(nvPolygon.setOptions).not.toHaveBeenCalled();
+    expect(infoPanelStateId).toBeNull();
   });
-});
 
-describe('StateBoundaryOverlay - reads the visited-id slice for the Selected_Place_Category (task 29.1, Requirement 15.3)', () => {
-  it("colors a region visited only when it is visited within the CURRENT Selected_Place_Category's slice, ignoring a different category's slice with the same placeId marked visited", () => {
-    // Reset shared state (persists across tests in this file) so this
-    // test starts from a known baseline.
-    let resetSelectedPlaceCategory;
-    let resetVisitedPlaceIdsByCategory;
-    function ResetHarness() {
-      [, resetSelectedPlaceCategory] = useSelectedPlaceCategory();
-      [, resetVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-      return null;
-    }
-    render(<ResetHarness />);
-    act(() => {
-      resetSelectedPlaceCategory('us-state');
-      // 'CA' marked visited under 'canada-state' only -- must NOT affect
-      // the 'us-state' rendering below (Requirement 15.1/15.3).
-      resetVisitedPlaceIdsByCategory({
-        'us-state': {},
-        'canada-state': { CA: true },
-        country: {},
-      });
-    });
-    cleanup();
-
+  it('does not restyle any polygon again while the mouse stays within the same region', () => {
     const polygons = setUpFakeGoogleMaps();
     const map = makeFakeMap();
 
     render(<StateBoundaryOverlay map={map} regions={REGIONS} />);
-
     const [caPolygon] = polygons;
-    expect(caPolygon.options.fillColor).toBe(NOT_VISITED_FILL_COLOR);
+    clearSetOptionsCalls(polygons);
+
+    act(() => {
+      map.trigger('mousemove', { latLng: { lat: 0, lng: 0 } });
+      map.trigger('mousemove', { latLng: { lat: 1, lng: 1 } });
+      map.trigger('mousemove', { latLng: { lat: -2, lng: 3 } });
+    });
+
+    expect(caPolygon.setOptions).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('StateBoundaryOverlay - teardown and re-runs', () => {
+  it('removes every polygon from the map and every map listener on unmount', () => {
+    const polygons = setUpFakeGoogleMaps();
+    const map = makeFakeMap();
+
+    const { unmount } = render(<StateBoundaryOverlay map={map} regions={REGIONS} />);
+    expect(polygons).toHaveLength(2);
+    expect(map.listenerHandles).toHaveLength(3);
+    polygons.forEach((polygon) => expect(polygon.setMap).not.toHaveBeenCalled());
+
+    unmount();
+
+    polygons.forEach((polygon) => expect(polygon.setMap).toHaveBeenCalledWith(null));
+    map.listenerHandles.forEach((handle) => expect(handle.remove).toHaveBeenCalledTimes(1));
   });
 
-  it("re-colors using the newly Selected_Place_Category's slice when useSelectedPlaceCategory changes", () => {
-    let resetSelectedPlaceCategory;
-    let resetVisitedPlaceIdsByCategory;
-    function ResetHarness() {
-      [, resetSelectedPlaceCategory] = useSelectedPlaceCategory();
-      [, resetVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-      return null;
-    }
-    render(<ResetHarness />);
-    act(() => {
-      resetSelectedPlaceCategory('us-state');
-      resetVisitedPlaceIdsByCategory({
-        'us-state': {},
+  it('tears down and rebuilds the polygons and listeners when the regions change', () => {
+    const polygons = setUpFakeGoogleMaps();
+    const map = makeFakeMap();
+
+    const { rerender } = render(<StateBoundaryOverlay map={map} regions={REGIONS} />);
+    const firstPolygons = [...polygons];
+    const firstHandles = [...map.listenerHandles];
+
+    rerender(<StateBoundaryOverlay map={map} regions={OTHER_REGIONS} />);
+
+    firstPolygons.forEach((polygon) => expect(polygon.setMap).toHaveBeenCalledWith(null));
+    firstHandles.forEach((handle) => expect(handle.remove).toHaveBeenCalledTimes(1));
+    expect(polygons).toHaveLength(3);
+    expect(polygons[2].options.map).toBe(map);
+    expect(map.listenerHandles).toHaveLength(6);
+    expect(polygons[2].setMap).not.toHaveBeenCalled();
+  });
+
+  it('moves to the new map when the map changes, detaching from the old one', () => {
+    const polygons = setUpFakeGoogleMaps();
+    const firstMap = makeFakeMap();
+    const secondMap = makeFakeMap();
+
+    const { rerender } = render(<StateBoundaryOverlay map={firstMap} regions={REGIONS} />);
+    const firstPolygons = [...polygons];
+
+    rerender(<StateBoundaryOverlay map={secondMap} regions={REGIONS} />);
+
+    firstPolygons.forEach((polygon) => expect(polygon.setMap).toHaveBeenCalledWith(null));
+    firstMap.listenerHandles.forEach((handle) => expect(handle.remove).toHaveBeenCalledTimes(1));
+    expect(polygons).toHaveLength(4);
+    polygons.slice(2).forEach((polygon) => expect(polygon.options.map).toBe(secondMap));
+    expect(secondMap.listenerHandles).toHaveLength(3);
+  });
+
+  it('does not rebuild the polygons or listeners when only the visited places change', () => {
+    const polygons = setUpFakeGoogleMaps();
+    const map = makeFakeMap();
+
+    const { rerender } = render(
+      <StateBoundaryOverlay map={map} regions={REGIONS} visitedPlaceIdsOverride={{}} />
+    );
+    rerender(
+      <StateBoundaryOverlay map={map} regions={REGIONS} visitedPlaceIdsOverride={{ CA: true }} />
+    );
+
+    expect(polygons).toHaveLength(2);
+    expect(map.listenerHandles).toHaveLength(3);
+    polygons.forEach((polygon) => expect(polygon.setMap).not.toHaveBeenCalled());
+    expect(polygons[0].setOptions).toHaveBeenCalledWith({ fillColor: VISITED_FILL_COLOR });
+  });
+});
+
+describe('StateBoundaryOverlay - reads the visited-id slice for the Selected_Place_Category (task 29.1, Requirement 15.3)', () => {
+  it("re-colors using the newly Selected_Place_Category's slice when useSelectedPlaceCategory changes, ignoring another category's slice with the same placeId marked visited", () => {
+    // 'CA' marked visited under 'canada-state' only -- must NOT affect the
+    // 'us-state' rendering below (Requirement 15.1/15.3).
+    seedSharedState({
+      selectedPlaceCategory: 'us-state',
+      visitedPlaceIdsByCategory: {
+        ...emptyVisitedPlaceIds(),
         'canada-state': { CA: true },
-        country: {},
-      });
+      },
     });
-    cleanup();
 
     const polygons = setUpFakeGoogleMaps();
     const map = makeFakeMap();
@@ -480,6 +612,7 @@ describe('StateBoundaryOverlay - Property 21 (touch-only devices)', () => {
       map.trigger('mouseout', {});
     });
 
+    expect(polygons).toHaveLength(2);
     polygons.forEach((polygon) => {
       const strokeWeightCalls = polygon.setOptions.mock.calls.filter(
         ([options]) =>
@@ -488,5 +621,60 @@ describe('StateBoundaryOverlay - Property 21 (touch-only devices)', () => {
       );
       expect(strokeWeightCalls).toHaveLength(0);
     });
+  });
+
+  it('sets the info panel from a click and still reports the click to the callback', () => {
+    setUpFakeGoogleMaps();
+    const map = makeFakeMap();
+    const onStateBoundaryClick = jest.fn();
+
+    let infoPanelStateId;
+    function Harness() {
+      [infoPanelStateId] = useInfoPanelPlaceId();
+      return (
+        <StateBoundaryOverlay
+          map={map}
+          regions={REGIONS}
+          onStateBoundaryClick={onStateBoundaryClick}
+        />
+      );
+    }
+
+    render(<Harness />);
+
+    act(() => {
+      map.trigger('click', { latLng: REGION_POINTS.NV });
+    });
+
+    expect(infoPanelStateId).toBe('NV');
+    expect(onStateBoundaryClick).toHaveBeenCalledWith('NV');
+  });
+
+  it('sets the info panel from a click on a read-only map without invoking the mutation callback', () => {
+    setUpFakeGoogleMaps();
+    const map = makeFakeMap();
+    const onStateBoundaryClick = jest.fn();
+
+    let infoPanelStateId;
+    function Harness() {
+      [infoPanelStateId] = useInfoPanelPlaceId();
+      return (
+        <StateBoundaryOverlay
+          map={map}
+          regions={REGIONS}
+          onStateBoundaryClick={onStateBoundaryClick}
+          readOnly
+        />
+      );
+    }
+
+    render(<Harness />);
+
+    act(() => {
+      map.trigger('click', { latLng: REGION_POINTS.CA });
+    });
+
+    expect(infoPanelStateId).toBe('CA');
+    expect(onStateBoundaryClick).not.toHaveBeenCalled();
   });
 });

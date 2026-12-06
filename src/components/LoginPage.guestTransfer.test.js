@@ -11,6 +11,7 @@ import {
   useGuestTransferNotice,
 } from '../state/sharedState';
 import {
+  emptyVisitedPlaceIds,
   GUEST_TRANSFER_USERNAME_STORAGE_KEY,
   GUEST_VISITED_PLACES_STORAGE_KEY,
   loadGuestVisitedPlaceIds,
@@ -36,12 +37,7 @@ function ResetSharedState() {
   const [, setGuestTransferNotice] = useGuestTransferNotice();
   React.useEffect(() => {
     setSession(null);
-    setVisitedPlaceIdsByCategory({
-      'us-state': {},
-      'us-county': {},
-      'canada-state': {},
-      country: {},
-    });
+    setVisitedPlaceIdsByCategory(emptyVisitedPlaceIds());
     setGuestTransferNotice(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -57,6 +53,39 @@ function Probes() {
       <div data-testid="notice-probe">{JSON.stringify(notice)}</div>
     </>
   );
+}
+
+// Records, in order, each time the session becomes visible to the rest of the
+// app. Compared with the order of save calls it shows that every save finished
+// before the session was published.
+function SessionPublishLogger({ events }) {
+  const [session] = useSession();
+  React.useEffect(() => {
+    if (session) {
+      events.push('session-published');
+    }
+  }, [session, events]);
+  return null;
+}
+
+// Puts a notice from an earlier login into the store, as it would be if the
+// previous account's banner had not been dismissed. Render it after `Probes`:
+// a sibling's mount effect runs before a later sibling subscribes to the shared
+// hook, and the later sibling would not see the value.
+function StaleNoticeSeeder() {
+  const [, setGuestTransferNotice] = useGuestTransferNotice();
+  React.useEffect(() => {
+    setGuestTransferNotice({ transferred: 5, failed: 2 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}
+
+function expectStaleNoticeSeeded() {
+  expect(JSON.parse(screen.getByTestId('notice-probe').textContent)).toEqual({
+    transferred: 5,
+    failed: 2,
+  });
 }
 
 function logInAs(username) {
@@ -76,21 +105,26 @@ beforeEach(() => {
   render(<ResetSharedState />);
 });
 
+afterEach(() => {
+  window.localStorage.clear();
+});
+
 describe('LoginPage - transferring places marked before sign-up', () => {
   it('saves the marks to the new account before it is logged in, then clears local storage', async () => {
     setGuestPlaceVisited('us-state', 'CA', true);
     setGuestPlaceVisited('us-state', 'NV', true);
     setGuestPlaceVisited('country', 'FR', true);
     setPendingGuestTransferUsername('alice');
-    const sessionWhenSaved = [];
+    const events = [];
     saveVisitedPlace.mockImplementation(async () => {
-      sessionWhenSaved.push(screen.getByTestId('session-probe').textContent);
+      events.push('save');
     });
 
     render(
       <>
         <LoginPage />
         <Probes />
+        <SessionPublishLogger events={events} />
       </>
     );
     logInAs('alice');
@@ -103,7 +137,7 @@ describe('LoginPage - transferring places marked before sign-up', () => {
     expect(saveVisitedPlace).toHaveBeenCalledWith(session, 'us-state', 'CA', true);
     expect(saveVisitedPlace).toHaveBeenCalledWith(session, 'us-state', 'NV', true);
     expect(saveVisitedPlace).toHaveBeenCalledWith(session, 'country', 'FR', true);
-    expect(sessionWhenSaved).toEqual(['no-session', 'no-session', 'no-session']);
+    expect(events).toEqual(['save', 'save', 'save', 'session-published']);
 
     expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBeNull();
@@ -119,10 +153,12 @@ describe('LoginPage - transferring places marked before sign-up', () => {
 
     render(
       <>
-        <LoginPage />
         <Probes />
+        <StaleNoticeSeeder />
+        <LoginPage />
       </>
     );
+    expectStaleNoticeSeeded();
     logInAs('bob');
 
     await waitFor(() =>
@@ -134,16 +170,76 @@ describe('LoginPage - transferring places marked before sign-up', () => {
     expect(screen.getByTestId('notice-probe').textContent).toBe('null');
   });
 
+  it.each([
+    ['Alice', 'alice'],
+    ['alice', 'ALICE'],
+  ])(
+    'matches the new account regardless of letter case (logging in as %s, sign-up stored %s)',
+    async (loginUsername, pendingUsername) => {
+      setGuestPlaceVisited('us-state', 'CA', true);
+      setPendingGuestTransferUsername(pendingUsername);
+
+      render(
+        <>
+          <LoginPage />
+          <Probes />
+        </>
+      );
+      logInAs(loginUsername);
+
+      await waitFor(() =>
+        expect(screen.getByTestId('session-probe').textContent).toBe('has-session')
+      );
+      expect(saveVisitedPlace).toHaveBeenCalledTimes(1);
+      expect(saveVisitedPlace).toHaveBeenCalledWith(
+        expect.objectContaining({ username: loginUsername }),
+        'us-state',
+        'CA',
+        true
+      );
+      expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
+      expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBeNull();
+      expect(JSON.parse(screen.getByTestId('notice-probe').textContent)).toEqual({
+        transferred: 1,
+        failed: 0,
+      });
+    }
+  );
+
+  it('transfers nothing and shows no notice when the new account has no marks to move', async () => {
+    setPendingGuestTransferUsername('alice');
+
+    render(
+      <>
+        <Probes />
+        <StaleNoticeSeeder />
+        <LoginPage />
+      </>
+    );
+    expectStaleNoticeSeeded();
+    logInAs('alice');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('session-probe').textContent).toBe('has-session')
+    );
+    expect(saveVisitedPlace).not.toHaveBeenCalled();
+    expect(screen.getByTestId('notice-probe').textContent).toBe('null');
+    // The sign-up is settled, so the account is no longer pending.
+    expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBeNull();
+  });
+
   it('discards the marks on an ordinary login with no sign-up pending, without saving them', async () => {
     setGuestPlaceVisited('us-state', 'CA', true);
     setGuestPlaceVisited('country', 'FR', true);
 
     render(
       <>
-        <LoginPage />
         <Probes />
+        <StaleNoticeSeeder />
+        <LoginPage />
       </>
     );
+    expectStaleNoticeSeeded();
     logInAs('alice');
 
     await waitFor(() =>
@@ -170,6 +266,28 @@ describe('LoginPage - transferring places marked before sign-up', () => {
 
     await screen.findByText('The username or password is invalid.');
     expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ CA: true });
+  });
+
+  it('keeps both the marks and the pending username when a login fails while a sign-up is pending', async () => {
+    setGuestPlaceVisited('us-state', 'CA', true);
+    setPendingGuestTransferUsername('alice');
+    login.mockRejectedValue({ kind: 'INVALID_CREDENTIALS' });
+
+    render(
+      <>
+        <LoginPage />
+        <Probes />
+      </>
+    );
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'wrong-password' } });
+    fireEvent.click(screen.getByRole('button', { name: /log in/i }));
+
+    await screen.findByText('The username or password is invalid.');
+    expect(saveVisitedPlace).not.toHaveBeenCalled();
+    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ CA: true });
+    expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBe('alice');
+    expect(screen.getByTestId('session-probe').textContent).toBe('no-session');
   });
 
   it('still logs in when a save fails, and keeps the unsaved marks for the next login', async () => {

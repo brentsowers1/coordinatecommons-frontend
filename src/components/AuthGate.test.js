@@ -1,28 +1,31 @@
-// Smoke tests for AuthGate (task 19.1).
+// Tests for AuthGate: the navigation-state owner (see AuthGate.jsx's module
+// comment for the design rationale).
 //
-// MapPage, LoginPage, and TopNav are mocked so this test only exercises
-// AuthGate's own navigation-state logic (see AuthGate.js's module comment
-// for the design rationale): default-to-MapPage (Requirement 1.1),
-// switching to LoginPage when TopNav's "Log in" control is used
-// (Requirement 1.2), and automatically returning to MapPage once
-// useSession becomes non-null (Requirements 1.6/1.7). Mocking TopNav here
-// (rather than using the real component) is consistent with this file's
-// existing style of mocking MapPage/LoginPage -- TopNav's own behavior
-// (which control it shows, logout wiring) is covered by TopNav.test.js.
+// MapPage, LoginPage, SignUpPage, MyPage, PlaceEditorPage, PublicPlacesPage,
+// and TopNav are mocked so this file only exercises AuthGate's own logic:
+// default-to-MapPage (Requirement 1.1), URL <-> route synchronization
+// (including popstate), switching to LoginPage/SignUpPage via the pages'
+// callbacks (Requirements 1.2, 12.1), returning to the map once useSession
+// becomes non-null (Requirements 1.6/1.7), session restore on reload, and
+// publishing the header height. Each page's own behavior is covered by its own
+// test file. GuestTransferNotice is intentionally NOT mocked so the test can
+// prove AuthGate renders it.
 //
-// Shared-state note: `useSession` holds its value at module scope, so it
-// persists across tests within this file. A `beforeEach` resets it via a
-// small harness component before every test (matching LoginPage.test.js's
+// Shared-state note: the shared hooks hold their values at module scope, so
+// they persist across tests within this file. A `beforeEach` resets them via
+// a small harness component before every test (matching LoginPage.test.js's
 // convention).
 
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 
 import {
   useSession,
   useSelectedPlaceCategory,
   useVisitedPlaceIdsByCategory,
+  useGuestTransferNotice,
 } from '../state/sharedState';
+import { emptyVisitedPlaceIds } from '../state/guestVisitedPlacesStorage';
 import { restoreSession } from '../services/authenticationService';
 
 // By default no session can be restored (a signed-out visitor).
@@ -75,6 +78,38 @@ jest.mock('./SignUpPage', () => ({
     </div>
   ),
 }));
+jest.mock('./MyPage', () => ({
+  MyPage: ({ onNavigateToEditor, onRequestLogin, onRequestSignUp }) => (
+    <div data-testid="mock-my-page">
+      <button
+        type="button"
+        onClick={() => onNavigateToEditor('country')}
+        data-testid="mock-my-page-edit-country"
+      >
+        Edit countries
+      </button>
+      <button type="button" onClick={onRequestLogin} data-testid="mock-my-page-login-link">
+        Log in
+      </button>
+      <button type="button" onClick={onRequestSignUp} data-testid="mock-my-page-signup-link">
+        Sign up
+      </button>
+    </div>
+  ),
+}));
+jest.mock('./PlaceEditorPage', () => ({
+  PlaceEditorPage: ({ placeCategory, onRequestLogin, onRequestSignUp }) => (
+    <div data-testid="mock-place-editor-page">
+      {placeCategory}
+      <button type="button" onClick={onRequestLogin} data-testid="mock-editor-login-link">
+        Log in
+      </button>
+      <button type="button" onClick={onRequestSignUp} data-testid="mock-editor-signup-link">
+        Sign up
+      </button>
+    </div>
+  ),
+}));
 jest.mock('./PublicPlacesPage', () => ({
   PublicPlacesPage: ({
     username,
@@ -99,8 +134,16 @@ jest.mock('./PublicPlacesPage', () => ({
   ),
 }));
 jest.mock('./TopNav', () => ({
-  TopNav: ({ onRequestLogin, onNavigateToPlaceCategory, activePlaceCategory }) => (
+  TopNav: ({
+    onRequestLogin,
+    onNavigateToMyPage,
+    onNavigateToPlaceCategory,
+    activePlaceCategory,
+  }) => (
     <div data-testid="mock-top-nav" data-active-category={activePlaceCategory || ''}>
+      <button type="button" onClick={onNavigateToMyPage} data-testid="mock-my-page-link">
+        My Page
+      </button>
       <button
         type="button"
         onClick={() => onNavigateToPlaceCategory('country')}
@@ -117,21 +160,29 @@ jest.mock('./TopNav', () => ({
 
 import { AuthGate } from './AuthGate';
 
-function ResetSession() {
+function makeSession(username = 'alice') {
+  return { username, accessToken: 'token', expiresAt: Date.now() + 100000 };
+}
+
+function ResetSharedState() {
   const [, setSession] = useSession();
   const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
+  const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
+  const [, setGuestTransferNotice] = useGuestTransferNotice();
   React.useEffect(() => {
     setSession(null);
     setSelectedPlaceCategory('us-state');
+    setVisitedPlaceIdsByCategory(emptyVisitedPlaceIds());
+    setGuestTransferNotice(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;
 }
 
-function SessionProbeForSignUp() {
+function SessionProbe() {
   const [session] = useSession();
   return (
-    <div data-testid="session-probe-signup">{session ? 'has-session' : 'no-session'}</div>
+    <div data-testid="session-probe">{session ? `session:${session.username}` : 'no-session'}</div>
   );
 }
 
@@ -141,9 +192,7 @@ function SessionSetter() {
     <button
       type="button"
       data-testid="set-session"
-      onClick={() =>
-        setSession({ username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 })
-      }
+      onClick={() => setSession(makeSession())}
     >
       Sign in
     </button>
@@ -175,9 +224,43 @@ function SelectedPlaceCategoryControl() {
   );
 }
 
+function VisitedProbe() {
+  const [visitedPlaceIdsByCategory, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="seed-guest-marks"
+        onClick={() =>
+          setVisitedPlaceIdsByCategory({
+            ...emptyVisitedPlaceIds(),
+            'us-state': { CA: true },
+          })
+        }
+      >
+        Seed
+      </button>
+      <div data-testid="visited-probe">{JSON.stringify(visitedPlaceIdsByCategory['us-state'])}</div>
+    </>
+  );
+}
+
+function GuestTransferNoticeSeeder() {
+  const [, setGuestTransferNotice] = useGuestTransferNotice();
+  return (
+    <button
+      type="button"
+      data-testid="seed-transfer-notice"
+      onClick={() => setGuestTransferNotice({ transferred: 2, failed: 1 })}
+    >
+      Seed notice
+    </button>
+  );
+}
+
 beforeEach(() => {
   window.history.replaceState({}, '', '/');
-  const { unmount } = render(<ResetSession />);
+  const { unmount } = render(<ResetSharedState />);
   unmount();
 });
 
@@ -218,7 +301,7 @@ describe('AuthGate', () => {
     expect(screen.queryByTestId('mock-public-places-page')).not.toBeInTheDocument();
   });
 
-  it('renders the top header for signed-out visitors and keeps it after login', () => {
+  it('renders the top navigation inside the header for signed-out visitors and keeps it after login', () => {
     render(
       <>
         <AuthGate />
@@ -226,47 +309,21 @@ describe('AuthGate', () => {
       </>
     );
 
-    expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
-    expect(document.querySelector('header')).not.toBeNull();
+    const header = document.querySelector('header');
+    expect(header).not.toBeNull();
+    expect(within(header).getByTestId('mock-top-nav')).toBeInTheDocument();
 
     act(() => {
       fireEvent.click(screen.getByTestId('set-session'));
     });
 
-    expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
-    expect(document.querySelector('header')).not.toBeNull();
+    const headerAfterLogin = document.querySelector('header');
+    expect(headerAfterLogin).not.toBeNull();
+    expect(within(headerAfterLogin).getByTestId('mock-top-nav')).toBeInTheDocument();
   });
 
   it('discards the signed-out visitor\'s local marks when a session is restored on reload', async () => {
-    restoreSession.mockResolvedValueOnce({
-      username: 'alice',
-      accessToken: 'token',
-      expiresAt: Date.now() + 100000,
-    });
-
-    function VisitedProbe() {
-      const [visitedPlaceIdsByCategory, setVisitedPlaceIdsByCategory] =
-        useVisitedPlaceIdsByCategory();
-      return (
-        <>
-          <button
-            type="button"
-            data-testid="seed-guest-marks"
-            onClick={() =>
-              setVisitedPlaceIdsByCategory({
-                'us-state': { CA: true },
-                'us-county': {},
-                'canada-state': {},
-                country: {},
-              })
-            }
-          >
-            Seed
-          </button>
-          <div data-testid="visited-probe">{JSON.stringify(visitedPlaceIdsByCategory['us-state'])}</div>
-        </>
-      );
-    }
+    restoreSession.mockResolvedValueOnce(makeSession());
 
     // Guest marks are in the store (as loaded from local storage at startup)
     // before the restored session arrives.
@@ -275,18 +332,27 @@ describe('AuthGate', () => {
     expect(screen.getByTestId('visited-probe').textContent).toBe('{"CA":true}');
 
     await act(async () => {
+      render(<SessionProbe />);
       render(<AuthGate />);
     });
 
+    expect(screen.getByTestId('session-probe')).toHaveTextContent('session:alice');
     expect(screen.getByTestId('visited-probe').textContent).toBe('{}');
   });
 
   it('lets a signed-out visitor pick a category from the top header', () => {
-    render(<AuthGate />);
+    render(
+      <>
+        <AuthGate />
+        <SelectedPlaceCategoryControl />
+      </>
+    );
 
     fireEvent.click(screen.getByTestId('mock-country-link'));
 
+    expect(window.location.pathname).toBe('/countries');
     expect(screen.getByTestId('mock-top-nav')).toHaveAttribute('data-active-category', 'country');
+    expect(screen.getByTestId('selected-place-category')).toHaveTextContent('country');
   });
 
   it('returns the map to US states when a user signs out after choosing another category', () => {
@@ -300,22 +366,15 @@ describe('AuthGate', () => {
     );
 
     fireEvent.click(screen.getByTestId('set-session'));
-    fireEvent.click(screen.getByTestId('set-country-category'));
+    fireEvent.click(screen.getByTestId('mock-country-link'));
+    expect(window.location.pathname).toBe('/countries');
     expect(screen.getByTestId('selected-place-category')).toHaveTextContent('country');
 
     fireEvent.click(screen.getByTestId('clear-session'));
 
+    expect(window.location.pathname).toBe('/');
     expect(screen.getByTestId('selected-place-category')).toHaveTextContent('us-state');
-    expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
-  });
-
-  it('renders LoginPage after the login-prompt link is used', () => {
-    render(<AuthGate />);
-
-    fireEvent.click(screen.getByTestId('login-prompt-login-link'));
-
-    expect(screen.getByTestId('mock-login-page')).toBeInTheDocument();
-    expect(screen.queryByTestId('mock-map-page')).not.toBeInTheDocument();
+    expect(screen.getByTestId('mock-top-nav')).toHaveAttribute('data-active-category', 'us-state');
   });
 
   it('returns to MapPage automatically once the session becomes non-null (Requirements 1.6/1.7)', () => {
@@ -359,7 +418,7 @@ describe('AuthGate', () => {
     render(
       <>
         <AuthGate />
-        <SessionProbeForSignUp />
+        <SessionProbe />
       </>
     );
 
@@ -379,7 +438,7 @@ describe('AuthGate', () => {
     expect(screen.queryByTestId('mock-map-page')).not.toBeInTheDocument();
 
     // Requirement 12.7: sign-up + confirmation never creates a Session.
-    expect(screen.getByTestId('session-probe-signup')).toHaveTextContent('no-session');
+    expect(screen.getByTestId('session-probe')).toHaveTextContent('no-session');
 
     // The message passed to onSignUpComplete reaches LoginPage.
     expect(screen.getByTestId('mock-login-success-message')).toHaveTextContent(
@@ -443,6 +502,401 @@ describe('AuthGate', () => {
     act(() => {
       fireEvent.click(screen.getByTestId('mock-login-control'));
     });
+    expect(screen.getByTestId('mock-login-page')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-login-success-message')).not.toBeInTheDocument();
+  });
+
+  describe('browser history (popstate)', () => {
+    it('re-reads the route when the user goes Back/Forward to another URL', () => {
+      render(
+        <>
+          <AuthGate />
+          <SelectedPlaceCategoryControl />
+        </>
+      );
+      expect(screen.getByTestId('mock-map-page')).toBeInTheDocument();
+
+      window.history.pushState({}, '', '/places/alice/country');
+      act(() => {
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+
+      expect(screen.getByTestId('mock-public-places-page')).toHaveTextContent('alice:country');
+      expect(screen.queryByTestId('mock-map-page')).not.toBeInTheDocument();
+
+      window.history.pushState({}, '', '/countries');
+      act(() => {
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+
+      expect(screen.getByTestId('mock-map-page')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-top-nav')).toHaveAttribute(
+        'data-active-category',
+        'country'
+      );
+      expect(screen.getByTestId('selected-place-category')).toHaveTextContent('country');
+    });
+
+    it('stops listening for popstate after unmount', () => {
+      const removeSpy = jest.spyOn(window, 'removeEventListener');
+      try {
+        const { unmount } = render(<AuthGate />);
+        unmount();
+
+        expect(removeSpy).toHaveBeenCalledWith('popstate', expect.any(Function));
+      } finally {
+        removeSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('guest category handling', () => {
+    it('keeps the Canadian provinces category for a guest who opens /canadian-provinces', () => {
+      window.history.replaceState({}, '', '/canadian-provinces');
+
+      render(
+        <>
+          <SelectedPlaceCategoryControl />
+          <AuthGate />
+        </>
+      );
+
+      expect(screen.getByTestId('mock-map-page')).toBeInTheDocument();
+      expect(screen.getByTestId('selected-place-category')).toHaveTextContent('canada-state');
+      expect(screen.getByTestId('mock-top-nav')).toHaveAttribute(
+        'data-active-category',
+        'canada-state'
+      );
+    });
+
+    it('resets a guest on the root URL to US states', () => {
+      render(<SelectedPlaceCategoryControl />);
+      fireEvent.click(screen.getByTestId('set-country-category'));
+      expect(screen.getByTestId('selected-place-category')).toHaveTextContent('country');
+
+      render(<AuthGate />);
+
+      expect(screen.getByTestId('selected-place-category')).toHaveTextContent('us-state');
+      expect(screen.getByTestId('mock-top-nav')).toHaveAttribute('data-active-category', 'us-state');
+    });
+  });
+
+  describe('My Page and editor routes', () => {
+    it('opens /mypage from the top navigation My Page callback', () => {
+      render(<AuthGate />);
+
+      fireEvent.click(screen.getByTestId('mock-my-page-link'));
+
+      expect(window.location.pathname).toBe('/mypage');
+      expect(screen.getByTestId('mock-my-page')).toBeInTheDocument();
+      expect(screen.queryByTestId('mock-map-page')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mock-top-nav')).toHaveAttribute('data-active-category', '');
+    });
+
+    it('renders MyPage at /mypage and opens Login_Page from its log in callback', () => {
+      window.history.replaceState({}, '', '/mypage');
+      render(<AuthGate />);
+
+      expect(screen.getByTestId('mock-my-page')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('mock-my-page-login-link'));
+      expect(screen.getByTestId('mock-login-page')).toBeInTheDocument();
+      expect(screen.queryByTestId('mock-my-page')).not.toBeInTheDocument();
+    });
+
+    it('opens Sign_Up_Page from the MyPage sign up callback', () => {
+      window.history.replaceState({}, '', '/mypage');
+      render(<AuthGate />);
+
+      fireEvent.click(screen.getByTestId('mock-my-page-signup-link'));
+
+      expect(screen.getByTestId('mock-signup-page')).toBeInTheDocument();
+    });
+
+    it('opens the category editor from the MyPage edit callback and keeps the category in sync', () => {
+      window.history.replaceState({}, '', '/mypage');
+      render(
+        <>
+          <AuthGate />
+          <SelectedPlaceCategoryControl />
+        </>
+      );
+
+      fireEvent.click(screen.getByTestId('mock-my-page-edit-country'));
+
+      expect(window.location.pathname).toBe('/places/my/country');
+      expect(screen.getByTestId('mock-place-editor-page')).toHaveTextContent('country');
+      expect(screen.getByTestId('selected-place-category')).toHaveTextContent('country');
+    });
+
+    it('wires the editor page login and sign up callbacks', () => {
+      window.history.replaceState({}, '', '/places/my/us-county');
+      render(<AuthGate />);
+
+      expect(screen.getByTestId('mock-place-editor-page')).toHaveTextContent('us-county');
+
+      fireEvent.click(screen.getByTestId('mock-editor-signup-link'));
+      expect(screen.getByTestId('mock-signup-page')).toBeInTheDocument();
+    });
+
+    it('returns to the map after login from /mypage', () => {
+      window.history.replaceState({}, '', '/mypage');
+      render(
+        <>
+          <AuthGate />
+          <SessionSetter />
+        </>
+      );
+
+      act(() => {
+        fireEvent.click(screen.getByTestId('set-session'));
+      });
+
+      expect(screen.getByTestId('mock-map-page')).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/');
+    });
+  });
+
+  describe('session restore on reload', () => {
+    it('keeps the requested /mypage route when a session is restored', async () => {
+      restoreSession.mockResolvedValueOnce(makeSession());
+      window.history.replaceState({}, '', '/mypage');
+
+      await act(async () => {
+        render(
+          <>
+            <AuthGate />
+            <SessionProbe />
+          </>
+        );
+      });
+
+      expect(screen.getByTestId('session-probe')).toHaveTextContent('session:alice');
+      expect(screen.getByTestId('mock-my-page')).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/mypage');
+    });
+
+    it('keeps a requested editor URL and its category when a session is restored', async () => {
+      restoreSession.mockResolvedValueOnce(makeSession());
+      window.history.replaceState({}, '', '/places/my/canada-state');
+
+      await act(async () => {
+        render(
+          <>
+            <SelectedPlaceCategoryControl />
+            <AuthGate />
+          </>
+        );
+      });
+
+      expect(screen.getByTestId('mock-place-editor-page')).toHaveTextContent('canada-state');
+      expect(window.location.pathname).toBe('/places/my/canada-state');
+      expect(screen.getByTestId('selected-place-category')).toHaveTextContent('canada-state');
+    });
+
+    it('does not let a late restore result overwrite a login that happened first', async () => {
+      let resolveRestore;
+      restoreSession.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveRestore = resolve;
+        })
+      );
+
+      render(
+        <>
+          <AuthGate />
+          <SessionSetter />
+          <SessionProbe />
+          <VisitedProbe />
+        </>
+      );
+
+      act(() => {
+        fireEvent.click(screen.getByTestId('set-session'));
+      });
+      // Marks in the store after the login must survive the late restore.
+      fireEvent.click(screen.getByTestId('seed-guest-marks'));
+      expect(screen.getByTestId('session-probe')).toHaveTextContent('session:alice');
+
+      await act(async () => {
+        resolveRestore(makeSession('bob'));
+      });
+
+      expect(screen.getByTestId('session-probe')).toHaveTextContent('session:alice');
+      expect(screen.getByTestId('visited-probe').textContent).toBe('{"CA":true}');
+    });
+
+    it('stays signed out when the restore fails', async () => {
+      restoreSession.mockRejectedValueOnce(new Error('storage unavailable'));
+
+      await act(async () => {
+        render(
+          <>
+            <AuthGate />
+            <SessionProbe />
+          </>
+        );
+      });
+
+      expect(screen.getByTestId('session-probe')).toHaveTextContent('no-session');
+      expect(screen.getByTestId('mock-map-page')).toBeInTheDocument();
+    });
+
+    it('ignores a restore result that arrives after AuthGate unmounted', async () => {
+      let resolveRestore;
+      restoreSession.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveRestore = resolve;
+        })
+      );
+
+      const { unmount } = render(<AuthGate />);
+      render(<SessionProbe />);
+      unmount();
+
+      await act(async () => {
+        resolveRestore(makeSession());
+      });
+
+      expect(screen.getByTestId('session-probe')).toHaveTextContent('no-session');
+    });
+
+    it('takes a restored user off /mypage and back to the map on sign out', async () => {
+      restoreSession.mockResolvedValueOnce(makeSession());
+      window.history.replaceState({}, '', '/mypage');
+
+      await act(async () => {
+        render(
+          <>
+            <AuthGate />
+            <SessionClearer />
+          </>
+        );
+      });
+      expect(screen.getByTestId('mock-my-page')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('clear-session'));
+
+      expect(screen.getByTestId('mock-map-page')).toBeInTheDocument();
+      expect(screen.queryByTestId('mock-my-page')).not.toBeInTheDocument();
+      expect(window.location.pathname).toBe('/');
+    });
+  });
+
+  describe('shared place pages', () => {
+    it('keeps a signed-in viewer on the shared page after sign out and then offers the sign-up prompt', async () => {
+      restoreSession.mockResolvedValueOnce(makeSession());
+      window.history.replaceState({}, '', '/places/bob/country');
+
+      await act(async () => {
+        render(
+          <>
+            <AuthGate />
+            <SessionClearer />
+          </>
+        );
+      });
+
+      // A signed-in viewer is not prompted to log in or sign up.
+      expect(screen.getByTestId('mock-public-places-page')).toHaveTextContent('bob:country');
+      expect(screen.queryByTestId('mock-public-places-login-link')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('mock-public-places-signup-link')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('clear-session'));
+
+      expect(screen.getByTestId('mock-public-places-page')).toHaveTextContent('bob:country');
+      expect(window.location.pathname).toBe('/places/bob/country');
+      expect(screen.getByTestId('mock-public-places-login-link')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-public-places-signup-link')).toBeInTheDocument();
+    });
+
+    it('shows the sign-up prompt to a guest viewer', () => {
+      window.history.replaceState({}, '', '/places/bob/country');
+
+      render(<AuthGate />);
+
+      expect(screen.getByTestId('mock-public-places-login-link')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-public-places-signup-link')).toBeInTheDocument();
+    });
+  });
+
+  describe('guest transfer notice', () => {
+    it('shows the partial-transfer notice after login and lets the user dismiss it', () => {
+      render(
+        <>
+          <AuthGate />
+          <SessionSetter />
+          <GuestTransferNoticeSeeder />
+        </>
+      );
+      expect(screen.queryByTestId('guest-transfer-notice')).not.toBeInTheDocument();
+
+      // LoginPage records the transfer result, then sets the session.
+      fireEvent.click(screen.getByTestId('seed-transfer-notice'));
+      act(() => {
+        fireEvent.click(screen.getByTestId('set-session'));
+      });
+
+      const notice = screen.getByTestId('guest-transfer-notice');
+      expect(notice.closest('main')).not.toBeNull();
+      expect(notice).toHaveAttribute('role', 'alert');
+      expect(notice).toHaveTextContent('2 places you marked before signing up were saved');
+      expect(notice).toHaveTextContent('1 place could not be saved');
+      expect(screen.getByTestId('mock-map-page')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('guest-transfer-notice-dismiss'));
+
+      expect(screen.queryByTestId('guest-transfer-notice')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('--site-header-height', () => {
+    let offsetHeightSpy;
+    let originalResizeObserver;
+    let observers;
+
+    beforeEach(() => {
+      observers = [];
+      offsetHeightSpy = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(80);
+      originalResizeObserver = window.ResizeObserver;
+      window.ResizeObserver = class MockResizeObserver {
+        constructor(callback) {
+          this.callback = callback;
+          this.observe = jest.fn();
+          this.disconnect = jest.fn();
+          observers.push(this);
+        }
+      };
+    });
+
+    afterEach(() => {
+      offsetHeightSpy.mockRestore();
+      if (originalResizeObserver === undefined) {
+        delete window.ResizeObserver;
+      } else {
+        window.ResizeObserver = originalResizeObserver;
+      }
+      document.documentElement.style.removeProperty('--site-header-height');
+    });
+
+    it('publishes the header height, follows resizes, and removes it on unmount', () => {
+      const { unmount } = render(<AuthGate />);
+      const root = document.documentElement;
+
+      expect(root.style.getPropertyValue('--site-header-height')).toBe('80px');
+      expect(observers).toHaveLength(1);
+      expect(observers[0].observe).toHaveBeenCalledWith(document.querySelector('header'));
+
+      offsetHeightSpy.mockReturnValue(120);
+      act(() => {
+        observers[0].callback();
+      });
+      expect(root.style.getPropertyValue('--site-header-height')).toBe('120px');
+
+      unmount();
+
+      expect(observers[0].disconnect).toHaveBeenCalled();
+      expect(root.style.getPropertyValue('--site-header-height')).toBe('');
+    });
   });
 });

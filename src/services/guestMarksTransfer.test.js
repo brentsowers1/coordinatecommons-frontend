@@ -113,6 +113,46 @@ describe('transferGuestMarksToAccount', () => {
     expect(maxInFlight).toBe(1);
   });
 
+  it('does nothing and keeps the marks when there is no session', async () => {
+    setGuestPlaceVisited('us-state', 'CA', true);
+    setPendingGuestTransferUsername('alice');
+    const save = jest.fn();
+
+    expect(await transferGuestMarksToAccount(null, save)).toEqual({
+      transferred: 0,
+      failed: 0,
+    });
+
+    expect(save).not.toHaveBeenCalled();
+    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ CA: true });
+    expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBe('alice');
+  });
+
+  it('runs categories in parallel: a second category starts before the first category\'s first save resolves', async () => {
+    setGuestPlaceVisited('us-state', 'CA', true);
+    setGuestPlaceVisited('country', 'FR', true);
+    setPendingGuestTransferUsername('alice');
+    const resolveByCategory = {};
+    const save = jest.fn(
+      (_session, placeCategory) =>
+        new Promise((resolve) => {
+          resolveByCategory[placeCategory] = resolve;
+        })
+    );
+
+    const transfer = transferGuestMarksToAccount(SESSION, save);
+
+    // Neither save has resolved yet, but both categories have already started.
+    expect(save.mock.calls.map(([, placeCategory]) => placeCategory)).toEqual([
+      'us-state',
+      'country',
+    ]);
+
+    resolveByCategory['us-state']({});
+    resolveByCategory.country({});
+    expect(await transfer).toEqual({ transferred: 2, failed: 0 });
+  });
+
   it('keeps unsaved marks and the pending account when a save fails, and does not throw', async () => {
     ['CA', 'NV', 'OR'].forEach((placeId) => setGuestPlaceVisited('us-state', placeId, true));
     setGuestPlaceVisited('country', 'FR', true);
