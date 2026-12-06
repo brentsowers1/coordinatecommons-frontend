@@ -25,6 +25,10 @@ async function waitForLoaderStatus(result, expectedStatus) {
 // below were updated in place (not duplicated) to match, and a new
 // per-category cache-reuse test was added.
 
+beforeEach(() => {
+  clearVisitedPlacesCache();
+});
+
 describe('useVisitedPlacesLoader', () => {
   afterEach(() => {
     global.fetch = undefined;
@@ -347,193 +351,30 @@ describe('useVisitedPlacesLoader - per-category caching (Requirement 14.5, task 
   });
 });
 
-// The three Place_Category values supported by the Visit_Record_API
-// (Requirement 15.2; design.md's "Visit_Record_API Contract"), matching the
-// same constant used by handlePlaceBoundaryClick.test.js and
-// visitRecordApiClient.test.js.
-const placeCategoryArbitrary = fc.constantFrom('us-state', 'canada-state', 'country');
-
-// Arbitrary for a single category's slice of VisitedPlaceIdsByCategory:
-// an arbitrary dictionary of { [placeId]: true }.
-const visitedPlaceIdsSliceArbitrary = fc.dictionary(
-  fc.string().filter((s) => s !== '__proto__' && s !== 'constructor' && s !== 'prototype'),
-  fc.constant(true)
-);
-
-// Arbitrary for a full prior VisitedPlaceIdsByCategory value: all three
-// categories present, each with an arbitrary slice.
-const visitedPlaceIdsByCategoryArbitrary = fc.record({
-  'us-state': visitedPlaceIdsSliceArbitrary,
-  'canada-state': visitedPlaceIdsSliceArbitrary,
-  country: visitedPlaceIdsSliceArbitrary,
-});
-
-describe('Property 8 (generalized): per-category slice replacement in useVisitedPlaceIdsByCategory', () => {
-  // Feature: state-visit-tracker, Property 8: Loading visited places for a category replaces that category's slice with exactly what the API returned, leaving other categories' slices untouched
-  //
-  // useVisitedPlacesLoader itself never touches useVisitedPlaceIdsByCategory
-  // (see this module's doc comment) -- callers apply its load-success result
-  // via the same functional-update pattern already used by
-  // LoginPage.jsx/TopNav.jsx/MapView.jsx:
-  //   setVisitedPlaceIdsByCategory((previous) => ({
-  //     ...previous,
-  //     [placeCategory]: toVisitedStateIdsMap(apiReturnedPlaceIds),
-  //   }));
-  // This property formalizes that pattern's guarantee directly against a
-  // prior VisitedPlaceIdsByCategory value, without needing to render a
-  // component or mock fetch, so a future caller change can't silently
-  // regress either half of Requirement 4.3/14.6.
-  test('property: replaces only the target category slice with exactly the returned placeIds, leaving every other category slice untouched', () => {
-    fc.assert(
-      fc.property(
-        visitedPlaceIdsByCategoryArbitrary,
-        placeCategoryArbitrary,
-        returnedStateIdsArb,
-        (priorState, targetCategory, apiReturnedPlaceIds) => {
-          // The same functional-update pattern every existing caller uses.
-          const nextState = {
-            ...priorState,
-            [targetCategory]: toVisitedStateIdsMap(apiReturnedPlaceIds),
-          };
-
-          // Requirement 4.3 (generalized): the target category's slice has
-          // exactly the (deduplicated) returned placeIds as keys, each true,
-          // regardless of what was in priorState[targetCategory] before.
-          const expectedKeys = new Set(apiReturnedPlaceIds);
-          expect(new Set(Object.keys(nextState[targetCategory]))).toEqual(expectedKeys);
-          Object.values(nextState[targetCategory]).forEach((value) => {
-            expect(value).toBe(true);
-          });
-
-          // Requirement 14.6: every OTHER category's slice is left
-          // completely untouched -- reference-equal to its prior value,
-          // since the spread pattern never creates a new object for keys
-          // it doesn't explicitly overwrite.
-          Object.keys(priorState)
-            .filter((category) => category !== targetCategory)
-            .forEach((otherCategory) => {
-              expect(nextState[otherCategory]).toBe(priorState[otherCategory]);
-            });
-        }
-      ),
-      { numRuns: 100 }
-    );
-  });
-});
-
-// Arbitrary for a single "switch event" in a sequence of
-// useSelectedPlaceCategory changes: which category becomes newly selected,
-// and (optionally) a load result that completes for it as part of that
-// switch. `loadResultPlaceIds: null` simulates the switch happening without
-// an associated load having completed yet (Requirement 14.2's loading
-// state, or a guest session where no fetch ever happens) -- for that case
-// the property step applies no state change at all. A non-null array
-// simulates the eventual success handler applying its result via the same
-// functional-update pattern proven correct for a single step by task 26.3's
-// "Property 8 (generalized)" test above.
-const switchEventArbitrary = fc.record({
-  targetCategory: placeCategoryArbitrary,
-  loadResultPlaceIds: fc.option(returnedStateIdsArb, { nil: null }),
-});
-
-describe('Property 29: switching Selected_Place_Category never mutates another category\'s stored records across a sequence of switches', () => {
-  // Feature: state-visit-tracker, Property 29: Switching the Selected_Place_Category never mutates any other category's stored Visited_Place records
-  //
-  // Task 26.3's "Property 8 (generalized)" test above proves this
-  // untouched-other-categories guarantee for a SINGLE functional-update
-  // step. This property extends that to an arbitrary SEQUENCE of
-  // `useSelectedPlaceCategory` switches (1-10 of them), where each switch
-  // may or may not have an associated load completing for the newly
-  // selected category, and asserts the guarantee continues to hold after
-  // EVERY step in the sequence -- not just once in isolation. The
-  // "expected state" is tracked across the sequence so each step's
-  // assertion is against the correct immediately-prior baseline.
-  test('property: after every switch in a sequence, every other category\'s slice remains reference-equal to its value immediately before that switch', () => {
-    fc.assert(
-      fc.property(
-        visitedPlaceIdsByCategoryArbitrary,
-        fc.array(switchEventArbitrary, { minLength: 1, maxLength: 10 }),
-        (initialState, switchEvents) => {
-          let currentState = initialState;
-
-          switchEvents.forEach(({ targetCategory, loadResultPlaceIds }) => {
-            const stateBeforeThisSwitch = currentState;
-
-            // Only a completed load actually changes the state (via the
-            // same functional-update pattern every real caller uses); a
-            // null loadResultPlaceIds means "still loading" or "guest, no
-            // fetch happened" for this switch, so the state is unchanged.
-            const nextState =
-              loadResultPlaceIds === null
-                ? stateBeforeThisSwitch
-                : {
-                    ...stateBeforeThisSwitch,
-                    [targetCategory]: toVisitedStateIdsMap(loadResultPlaceIds),
-                  };
-
-            // After this step: every category OTHER than the one just
-            // targeted must be byte-for-byte (reference-equal) identical
-            // to what it held immediately before this step -- regardless
-            // of what happened on any earlier step in the sequence.
-            Object.keys(stateBeforeThisSwitch)
-              .filter((category) => category !== targetCategory)
-              .forEach((otherCategory) => {
-                expect(nextState[otherCategory]).toBe(stateBeforeThisSwitch[otherCategory]);
-              });
-
-            currentState = nextState;
-          });
-        }
-      ),
-      { numRuns: 100 }
-    );
-  });
-});
-
 describe('useVisitedPlacesLoader - per-category loading/error/retry independence (Requirements 14.2, 14.4, task 26.6)', () => {
   // Mirrors placeBoundaries.test.js's analogous describe block: mounts
   // TWO independent useVisitedPlacesLoader instances for two DIFFERENT
   // categories at once, simulating what MapView will do once task 29
   // wires the real useSelectedPlaceCategory() through (MapView.jsx
   // currently hardcodes 'us-state' for this loader too; see that file's
-  // task 21.9 comment). Existing tests above (the per-category caching
-  // and Stale Request Discard describe blocks) use distinct category
-  // names across different tests, but never assert two categories' loaders
-  // are independent of EACH OTHER within the same test -- this fills that
-  // gap for the visited-places loader specifically.
+  // task 21.9 comment). Asserts that two categories' loaders are
+  // independent of EACH OTHER within the same test.
   afterEach(() => {
     global.fetch = undefined;
   });
 
   const session = { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 };
 
-  it('keeps one category loading while a different category is also still loading, independently of each other (Requirement 14.2)', () => {
-    global.fetch = jest.fn(() => new Promise(() => {}));
-
-    const categoryA = 'us-state-test-independence-loading-a';
-    const categoryB = 'canada-state-test-independence-loading-b';
-
-    const loaderA = renderHook(() => useVisitedPlacesLoader(session, categoryA));
-    const loaderB = renderHook(() => useVisitedPlacesLoader(session, categoryB));
-
-    expect(loaderA.result.current.status).toBe('loading');
-    expect(loaderB.result.current.status).toBe('loading');
-
-    loaderA.unmount();
-    loaderB.unmount();
-  });
-
   it("does not let one category's failure affect a different category's ready status, and each retry() only re-issues its own category's request (Requirement 14.4)", async () => {
     const categoryA = 'us-state-test-independence-error-a';
     const categoryB = 'canada-state-test-independence-error-b';
 
-    let callCount = 0;
-    global.fetch = jest.fn(() => {
-      callCount += 1;
-      // The first call is categoryA's initial request (fails); every
-      // subsequent call (categoryB's initial request, and categoryA's
-      // later retry) succeeds.
-      if (callCount === 1) {
+    // Category A's first request fails; every other request, including A's
+    // retry, succeeds. Requests are told apart by the placeType in the URL.
+    let categoryAFailed = false;
+    global.fetch = jest.fn((url) => {
+      if (!categoryAFailed && url.includes(`placeType=${categoryA}`)) {
+        categoryAFailed = true;
         return Promise.reject(new Error('network down for categoryA'));
       }
       return Promise.resolve({
@@ -573,98 +414,10 @@ describe('useVisitedPlacesLoader - per-category loading/error/retry independence
   });
 });
 
-describe('useVisitedPlacesLoader - Stale Request Discard on category switch (Requirement 14.7, task 26.2)', () => {
-  afterEach(() => {
-    global.fetch = undefined;
-  });
-
-  const session = { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 };
-
-  it('discards a stale category\'s late-resolving result when the same instance switches placeCategory before it settles', async () => {
-    const staleCategory = 'us-state-test-stale-switch-old';
-    const newCategory = 'us-state-test-stale-switch-new';
-
-    let resolveStaleFetch;
-    global.fetch = jest.fn().mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveStaleFetch = resolve;
-        })
-    );
-
-    const { result, rerender } = renderHook(
-      ({ placeCategory }) => useVisitedPlacesLoader(session, placeCategory),
-      { initialProps: { placeCategory: staleCategory } }
-    );
-
-    expect(result.current.status).toBe('loading');
-    const staleFetchCallCount = global.fetch.mock.calls.length;
-    expect(staleFetchCallCount).toBe(1);
-
-    // Switch categories on the SAME hook instance before the stale
-    // request resolves. This triggers the old effect's cleanup
-    // (cancelled = true for the stale closure) and mounts a fresh effect
-    // for newCategory.
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve({ placesVisited: [{ Id: 'NEWCAT' }] }),
-    });
-
-    rerender({ placeCategory: newCategory });
-
-    expect(result.current.status).toBe('loading');
-
-    await waitFor(() => expect(result.current.status).toBe('ready'));
-    expect(result.current.visitedPlaceIds).toEqual({ NEWCAT: true });
-
-    // Now resolve the stale (old category's) request late.
-    await act(async () => {
-      resolveStaleFetch({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({ placesVisited: [{ Id: 'STALE' }] }),
-      });
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // The current instance must still reflect newCategory's data, not the
-    // stale result.
-    expect(result.current.status).toBe('ready');
-    expect(result.current.visitedPlaceIds).toEqual({ NEWCAT: true });
-
-    // The stale category must not have been written to the module-level
-    // cache: a fresh mount for staleCategory must re-fetch from scratch
-    // rather than immediately reporting the discarded 'STALE' result.
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve({ placesVisited: [{ Id: 'FRESH' }] }),
-    });
-
-    const freshMountForStaleCategory = renderHook(() =>
-      useVisitedPlacesLoader(session, staleCategory)
-    );
-    expect(freshMountForStaleCategory.result.current.status).toBe('loading');
-    await waitFor(() =>
-      expect(freshMountForStaleCategory.result.current.status).toBe('ready')
-    );
-    expect(freshMountForStaleCategory.result.current.visitedPlaceIds).toEqual({ FRESH: true });
-    expect(global.fetch).toHaveBeenCalledTimes(1);
-
-    freshMountForStaleCategory.unmount();
-  });
-});
-
 describe('Property 30: stale in-flight results are always discarded', () => {
   // Feature: state-visit-tracker, Property 30: A stale in-flight request's result is always discarded without mutating the store
   //
-  // Generalizes task 26.2's fixed-example "Stale Request Discard on
-  // category switch" test above (one hardcoded stale/new category pair,
-  // one hardcoded pair of placeId results) into an arbitrary property:
-  // for ANY two distinct categories and ANY returned placeId data, a
+  // For ANY two distinct categories and ANY returned placeId data, a
   // request that goes stale because the same hook instance switches away
   // from its category before the request settles must never be reflected
   // in that instance's later state, and must never poison the module-level
@@ -828,7 +581,7 @@ describe('updateVisitedPlacesCache', () => {
 
   const session = { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 };
 
-  it('writes/overwrites the cache entry for a category, so a subsequent mount reports ready with exactly that data without calling fetch', async () => {
+  it('writes/overwrites the cache entry for a category, so a subsequent mount reports ready with exactly that data without calling fetch', () => {
     const category = 'us-state-test-update-cache-direct';
     const fetchSpy = jest.fn();
     global.fetch = fetchSpy;

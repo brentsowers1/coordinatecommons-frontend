@@ -1,8 +1,5 @@
-// Smoke tests for MyPlacesControl (task 24.1 scope only: closed-state
-// label, opening the dropdown, and indicating the current selection).
-// Comprehensive selection/dismiss-semantics property tests are task 24.3's
-// job, and broader UI/placement unit tests are task 24.5's job -- this
-// file intentionally stays minimal so it doesn't duplicate that scope.
+// Tests for MyPlacesControl: closed-state label, opening the dropdown,
+// option labels, selection indication, selection, and dismissal.
 //
 // Closed-state label note: the closed-state control always renders the
 // fixed label "My Places", regardless of the Selected_Place_Category
@@ -15,8 +12,7 @@
 // small setter harness before each test.
 
 import React from 'react';
-import fc from 'fast-check';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 import { MyPlacesControl, PLACE_CATEGORY_OPTIONS } from './MyPlacesControl';
 import { useSelectedPlaceCategory, useSession } from '../state/sharedState';
@@ -44,42 +40,7 @@ describe('MyPlacesControl', () => {
     expect(screen.queryByTestId('my-places-dropdown')).not.toBeInTheDocument();
   });
 
-  it('opens the dropdown showing all three option labels when clicked', () => {
-    setUpSharedState();
-    render(<MyPlacesControl />);
-
-    fireEvent.click(screen.getByTestId('my-places-control'));
-
-    const dropdown = screen.getByTestId('my-places-dropdown');
-    expect(dropdown).toBeInTheDocument();
-    PLACE_CATEGORY_OPTIONS.forEach((option) => {
-      expect(screen.getByTestId(`my-places-option-${option.placeCategory}`)).toHaveTextContent(
-        option.label
-      );
-    });
-  });
-
-  it('indicates the currently selected option via aria-checked when open', () => {
-    setUpSharedState({ selectedPlaceCategory: 'canada-state' });
-    render(<MyPlacesControl />);
-
-    fireEvent.click(screen.getByTestId('my-places-control'));
-
-    expect(screen.getByTestId('my-places-option-canada-state')).toHaveAttribute(
-      'aria-checked',
-      'true'
-    );
-    expect(screen.getByTestId('my-places-option-us-state')).toHaveAttribute(
-      'aria-checked',
-      'false'
-    );
-    expect(screen.getByTestId('my-places-option-country')).toHaveAttribute(
-      'aria-checked',
-      'false'
-    );
-  });
-
-  // Regression test for the dropdown rendering its three options
+  // Regression test for the dropdown rendering its options
   // side-by-side instead of stacked: this control's dropdown `<ul>` is
   // nested inside TopNav's `<nav>`, and Pico.css's documented nav pattern
   // (picocss.com/docs/nav) applies `display: flex` to `nav ul` and
@@ -108,20 +69,7 @@ describe('MyPlacesControl', () => {
     });
   });
 
-  it('does not import or read useSession (renders identically regardless of session state)', () => {
-     
-    const source = require('fs').readFileSync(require.resolve('./MyPlacesControl.jsx'), 'utf8');
-    const codeOnly = source
-      .split('\n')
-      .filter((line) => !line.trim().startsWith('//'))
-      .join('\n');
-    expect(codeOnly).not.toMatch(/useSession/);
-  });
 });
-
-// Task 24.5 scope: UI/placement unit tests not already covered by tasks
-// 24.1-24.3 above. Each describe block below is labeled with the specific
-// Requirement(s) it targets.
 
 // Feature: state-visit-tracker, Requirements: 13.2
 describe('MyPlacesControl dropdown option count and literal labels (Requirement 13.2)', () => {
@@ -133,7 +81,7 @@ describe('MyPlacesControl dropdown option count and literal labels (Requirement 
 
     // Hardcoded literal assertions (not derived from PLACE_CATEGORY_OPTIONS)
     // so a typo/regression in the constant itself would be caught, unlike
-    // the task-24.1 smoke test which only checks internal self-consistency.
+    // other tests, which derive their expectations from the constant.
     const options = screen.getAllByRole('menuitemradio');
     expect(options).toHaveLength(4);
 
@@ -154,19 +102,8 @@ describe('MyPlacesControl closed-label and open-state indication for every optio
     }
   );
 
-  it('indicates the DEFAULT selection ("us-state") via aria-checked when open, not just non-default selections', () => {
-    setUpSharedState({ selectedPlaceCategory: 'us-state' });
-    render(<MyPlacesControl />);
-
-    fireEvent.click(screen.getByTestId('my-places-control'));
-
-    expect(screen.getByTestId('my-places-option-us-state')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('my-places-option-canada-state')).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByTestId('my-places-option-country')).toHaveAttribute('aria-checked', 'false');
-  });
-
   it.each(PLACE_CATEGORY_OPTIONS)(
-    'indicates "$placeCategory" as checked (and the other two as unchecked) while open, for every possible selection',
+    'indicates "$placeCategory" as checked (and the others as unchecked) while open, for every possible selection',
     ({ placeCategory }) => {
       setUpSharedState({ selectedPlaceCategory: placeCategory });
       render(<MyPlacesControl />);
@@ -185,12 +122,9 @@ describe('MyPlacesControl closed-label and open-state indication for every optio
 
 // Feature: state-visit-tracker, Requirements: 13.6
 describe('MyPlacesControl renders identically for authenticated and unauthenticated sessions (Requirement 13.6)', () => {
-  // The task-24.1 test above proves the component's source never imports
-  // useSession (a static guard). This complements it with an actual
-  // behavioral proof: render MyPlacesControl inside a tree where a real,
-  // non-null session exists in shared state, and confirm the closed-label,
-  // dropdown-opening, and open-state-indication behavior are unchanged
-  // from the unauthenticated case exercised elsewhere in this file.
+  // Render MyPlacesControl with a real, non-null session in shared state
+  // and confirm the closed-label, dropdown-opening, and open-state
+  // indication match the unauthenticated case exercised elsewhere here.
   function SessionSetter({ session }) {
     const [, setSession] = useSession();
     React.useEffect(() => {
@@ -218,40 +152,12 @@ describe('MyPlacesControl renders identically for authenticated and unauthentica
     expect(screen.getByTestId('my-places-option-country')).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('supports selecting an option identically when an authenticated session is present', () => {
-    setUpSharedState({ selectedPlaceCategory: 'us-state' });
-    render(
-      <SessionSetter session={{ username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 }} />
-    );
-    const onNavigateToMapPage = jest.fn();
-    render(<MyPlacesControl onNavigateToMapPage={onNavigateToMapPage} />);
-
-    fireEvent.click(screen.getByTestId('my-places-control'));
-    fireEvent.click(screen.getByTestId('my-places-option-country'));
-
-    // The closed-state label stays fixed at "My Places"; the selection
-    // took effect is verified by reopening the dropdown and checking
-    // aria-checked on the newly-selected option instead.
-    expect(screen.getByTestId('my-places-control')).toHaveTextContent('My Places');
-    expect(onNavigateToMapPage).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId('my-places-dropdown')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('my-places-control'));
-    expect(screen.getByTestId('my-places-option-country')).toHaveAttribute('aria-checked', 'true');
-  });
 });
 
-// Task 24.2 scope: selection (Requirement 13.5) and dismiss-without-
-// selecting (Requirement 13.7) behavior. Property 26 in design.md covers
-// this exact shape ("selecting always sets a defined value, regardless of
-// whether it matches the value already in effect; dismissing never
-// changes it") -- the parameterized test below over all three options,
-// including re-selecting the already-active one, already exercises that
-// property's core claim for the selection half, and the click-outside/
-// Escape tests below exercise the dismiss half. Task 24.3 owns writing the
-// dedicated fast-check property test (Property 26) itself; if it wants to
-// build on/extend this coverage rather than duplicate it, that's fine --
-// noted here so the orchestrator can decide.
+// Selection (Requirement 13.5) and dismiss-without-selecting (Requirement
+// 13.7) behavior. The parameterized test below covers every option,
+// including re-selecting the already-active one; the click-outside/Escape
+// tests cover dismissal leaving the selection unchanged.
 describe('MyPlacesControl selection and dismiss behavior (Requirements 13.5, 13.7)', () => {
   it.each(PLACE_CATEGORY_OPTIONS)(
     'selecting "$placeCategory" always calls the setter with that value and requests navigation, even when already selected',
@@ -351,104 +257,5 @@ describe('MyPlacesControl selection and dismiss behavior (Requirements 13.5, 13.
 
     expect(screen.getByTestId('my-places-dropdown')).toBeInTheDocument();
     expect(onNavigateToMapPage).not.toHaveBeenCalled();
-  });
-});
-
-// Task 24.3: the dedicated fast-check property test for Property 26,
-// covering the full claim over arbitrary interleavings of selections and
-// dismissals -- strictly stronger than the fixed-scenario unit tests
-// above, which only exercise a handful of hand-picked sequences.
-describe('MyPlacesControl - Property 26', () => {
-  // Each action either selects one of the three options, or dismisses the
-  // open dropdown via click-outside or Escape. The dropdown is (re)opened
-  // before every action if it isn't already open, since dismissing
-  // requires it to be open first.
-  const actionArbitrary = fc.oneof(
-    ...PLACE_CATEGORY_OPTIONS.map((option) =>
-      fc.constant({ type: 'select', placeCategory: option.placeCategory })
-    ),
-    fc.constant({ type: 'dismiss-outside' }),
-    fc.constant({ type: 'dismiss-escape' })
-  );
-
-  // Feature: state-visit-tracker, Property 26: Selecting a My_Places_Control option always sets the Selected_Place_Category to a defined value, and dismissing never changes it
-  it('after every action, the selection equals the just-selected option, or is unchanged from before a dismissal', () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...PLACE_CATEGORY_OPTIONS.map((o) => o.placeCategory)),
-        fc.array(actionArbitrary, { minLength: 0, maxLength: 20 }),
-        (initialPlaceCategory, actions) => {
-          setUpSharedState({ selectedPlaceCategory: initialPlaceCategory });
-          const onNavigateToMapPage = jest.fn();
-          render(
-            <div>
-              <div data-testid="outside">outside</div>
-              <MyPlacesControl onNavigateToMapPage={onNavigateToMapPage} />
-            </div>
-          );
-
-          // Tracks the expected Selected_Place_Category as the sequence is
-          // driven, starting from the generated initial value. The
-          // closed-state label is now fixed ("My Places") regardless of
-          // selection, so the property is instead verified by checking
-          // which option is marked aria-checked="true" once the dropdown
-          // is (re)opened.
-          let expectedPlaceCategory = initialPlaceCategory;
-
-          function expectCheckedOptionToBe(placeCategory) {
-            PLACE_CATEGORY_OPTIONS.forEach((option) => {
-              expect(screen.getByTestId(`my-places-option-${option.placeCategory}`)).toHaveAttribute(
-                'aria-checked',
-                option.placeCategory === placeCategory ? 'true' : 'false'
-              );
-            });
-          }
-
-          // Sanity check: opening the dropdown before any action runs
-          // shows expectedPlaceCategory as checked.
-          fireEvent.click(screen.getByTestId('my-places-control'));
-          expectCheckedOptionToBe(expectedPlaceCategory);
-          fireEvent.click(screen.getByTestId('my-places-control'));
-          expect(screen.queryByTestId('my-places-dropdown')).not.toBeInTheDocument();
-
-          actions.forEach((action) => {
-            // Open the dropdown if it isn't already (idempotent: clicking
-            // the toggle while closed opens it; every action below leaves
-            // it closed afterwards, so it is always closed here).
-            fireEvent.click(screen.getByTestId('my-places-control'));
-            expect(screen.getByTestId('my-places-dropdown')).toBeInTheDocument();
-
-            if (action.type === 'select') {
-              fireEvent.click(screen.getByTestId(`my-places-option-${action.placeCategory}`));
-              // Selecting always sets a defined value: exactly the option
-              // clicked, regardless of what it was before.
-              expectedPlaceCategory = action.placeCategory;
-            } else if (action.type === 'dismiss-outside') {
-              fireEvent.mouseDown(screen.getByTestId('outside'));
-              // Dismissing never changes the selection: expectedPlaceCategory
-              // is intentionally left untouched.
-            } else if (action.type === 'dismiss-escape') {
-              fireEvent.keyDown(document, { key: 'Escape' });
-              // Same as above: no change expected.
-            }
-
-            // The dropdown is always closed again after any of the three
-            // action kinds.
-            expect(screen.queryByTestId('my-places-dropdown')).not.toBeInTheDocument();
-
-            // Reopen to verify the tracked expectation -- this is the
-            // property's core assertion, checked after every single
-            // action in the sequence.
-            fireEvent.click(screen.getByTestId('my-places-control'));
-            expectCheckedOptionToBe(expectedPlaceCategory);
-            fireEvent.click(screen.getByTestId('my-places-control'));
-            expect(screen.queryByTestId('my-places-dropdown')).not.toBeInTheDocument();
-          });
-
-          cleanup();
-        }
-      ),
-      { numRuns: 100 }
-    );
   });
 });

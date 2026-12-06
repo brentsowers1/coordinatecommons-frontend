@@ -57,9 +57,7 @@ const RESPONSE = {
   metadata: {
     qualityBucket: 'quality-5',
     coverage: {
-      west: -124,
       south: 36,
-      east: -121,
       north: 39,
       longitudeSegments: [{ west: -124, east: -121 }],
     },
@@ -89,7 +87,7 @@ describe('useViewportCountyBoundaries', () => {
     expect(screen.getByTestId('result')).toHaveTextContent('below-zoom');
   });
 
-  it('debounces idle movement and reuses buffered county coverage at the same quality', async () => {
+  it('debounces idle bursts into one request, reuses buffered coverage at the same quality, and refetches when zoom moves to a new quality bucket', async () => {
     const map = createMap(VIEWPORT);
     render(<Harness map={map} />);
 

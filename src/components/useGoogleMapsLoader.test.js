@@ -76,23 +76,18 @@ describe('useGoogleMapsLoader - script.onload bootstrap-readiness race', () => {
 
     // Shortly after, the bootstrap actually lands (well within the loader's
     // polling window).
+    const importLibrary = jest.fn().mockResolvedValue({});
     setTimeout(() => {
-      window.google = {
-        maps: {
-          importLibrary: jest.fn().mockResolvedValue({}),
-        },
-      };
+      window.google = { maps: { importLibrary } };
     }, 20);
 
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('ready'));
+    expect(importLibrary).toHaveBeenCalledWith('maps');
   });
 
-  it('resolves immediately with no delay when importLibrary is already attached before onload fires', async () => {
-    window.google = {
-      maps: {
-        importLibrary: jest.fn().mockResolvedValue({}),
-      },
-    };
+  it('reaches status "ready" when importLibrary is already attached before onload fires', async () => {
+    const importLibrary = jest.fn().mockResolvedValue({});
+    window.google = { maps: { importLibrary } };
 
     render(<Harness />);
     const scriptTag = getMapScriptTag();
@@ -102,6 +97,7 @@ describe('useGoogleMapsLoader - script.onload bootstrap-readiness race', () => {
     });
 
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('ready'));
+    expect(importLibrary).toHaveBeenCalledWith('maps');
   });
 
   it('falls back to status "error" if the bootstrap never attaches within the polling window (genuine failure)', async () => {

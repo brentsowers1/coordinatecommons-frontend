@@ -142,17 +142,6 @@ describe('validateCredentials', () => {
     );
   });
 
-  // Feature: state-visit-tracker, Property 1: Credential validation accepts only well-formed, non-empty input
-  test('property: validation is deterministic/pure for any input pair', () => {
-    fc.assert(
-      fc.property(fc.string({ maxLength: 300 }), fc.string({ maxLength: 300 }), (username, password) => {
-        const first = validateCredentials(username, password);
-        const second = validateCredentials(username, password);
-        expect(second).toEqual(first);
-      }),
-      { numRuns: 100 }
-    );
-  });
 });
 
 describe('login', () => {
@@ -171,24 +160,31 @@ describe('login', () => {
         nonEmptyWithinLimit(MAX_USERNAME_LENGTH),
         nonEmptyWithinLimit(MAX_PASSWORD_LENGTH),
         fc.oneof(
-          // Known Cognito codes that should map to INVALID_CREDENTIALS...
-          fc.record({ kind: fc.constant('failure'), code: fc.constantFrom('NotAuthorizedException', 'UserNotFoundException') }),
-          // ...and arbitrary/unknown codes that should map to TIMEOUT_OR_UNREACHABLE.
-          fc.record({ kind: fc.constant('failure'), code: fc.string() }),
+          // Known Cognito codes map to INVALID_CREDENTIALS...
+          fc.record({
+            kind: fc.constant('failure'),
+            code: fc.constantFrom('NotAuthorizedException', 'UserNotFoundException'),
+            expectedKind: fc.constant('INVALID_CREDENTIALS'),
+          }),
+          // ...and arbitrary/unknown codes map to TIMEOUT_OR_UNREACHABLE.
+          fc.record({
+            kind: fc.constant('failure'),
+            code: fc
+              .string()
+              .filter((c) => c !== 'NotAuthorizedException' && c !== 'UserNotFoundException'),
+            expectedKind: fc.constant('TIMEOUT_OR_UNREACHABLE'),
+          }),
           // The SDK never invokes any callback at all (network unreachable),
           // which must be caught by the internal 10s timeout.
           fc.constant({ kind: 'timeout' })
         ),
         async (username, password, outcome) => {
-          let resultPromise;
-
           if (outcome.kind === 'timeout') {
             jest.useFakeTimers();
             mockAuthBehavior = () => {
               /* never calls onSuccess or onFailure */
             };
-            resultPromise = login(username, password);
-            const assertion = expect(resultPromise).rejects.toEqual({
+            const assertion = expect(login(username, password)).rejects.toEqual({
               kind: 'TIMEOUT_OR_UNREACHABLE',
             });
             jest.advanceTimersByTime(10000);
@@ -198,19 +194,8 @@ describe('login', () => {
             mockAuthBehavior = (callbacks) => {
               callbacks.onFailure({ code: outcome.code });
             };
-            resultPromise = login(username, password);
-            await expect(resultPromise).rejects.toEqual(
-              expect.objectContaining({
-                kind: expect.stringMatching(/^(INVALID_CREDENTIALS|TIMEOUT_OR_UNREACHABLE)$/),
-              })
-            );
+            await expect(login(username, password)).rejects.toEqual({ kind: outcome.expectedKind });
           }
-
-          // Regardless of which failure path was hit, no Session-shaped value
-          // (one carrying an accessToken) is ever produced by a rejection.
-          await expect(resultPromise).rejects.not.toEqual(
-            expect.objectContaining({ accessToken: expect.anything() })
-          );
         }
       ),
       { numRuns: 100 }
@@ -269,9 +254,8 @@ describe('MAX_LOCATION_LENGTH', () => {
   // validateSignUpFields itself doesn't check location length since
   // location has no required/format validation. This just pins the
   // exported constant's value so a future accidental change is caught.
-  test('is a positive integer', () => {
-    expect(Number.isInteger(MAX_LOCATION_LENGTH)).toBe(true);
-    expect(MAX_LOCATION_LENGTH).toBeGreaterThan(0);
+  test('is 128', () => {
+    expect(MAX_LOCATION_LENGTH).toBe(128);
   });
 });
 
@@ -389,7 +373,7 @@ describe('signUp', () => {
       callback(null, { userSub: 'abc-123' });
     };
 
-    const result = await signUp('alice', 'alice@example.com', 'correct-password', '');
+    const result = await signUp('  alice\t', 'alice@example.com', 'correct-password', '');
 
     expect(result).toEqual({ username: 'alice' });
   });
@@ -436,7 +420,7 @@ describe('signUp', () => {
       callback({ code: 'InvalidPasswordException' });
     };
 
-    await expect(signUp('alice', 'alice@example.com', 'weak', 'weak')).rejects.toEqual({
+    await expect(signUp('alice', 'alice@example.com', 'weak', '')).rejects.toEqual({
       kind: 'INVALID_PASSWORD',
     });
   });

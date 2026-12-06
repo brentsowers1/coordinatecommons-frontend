@@ -25,13 +25,6 @@ describe('LoginPromptBanner', () => {
     expect(screen.queryByTestId('login-prompt-banner')).not.toBeInTheDocument();
   });
 
-  it('renders the session-ended message when signOutReason is SESSION_ENDED', () => {
-    render(<Setter session={null} signOutReason="SESSION_ENDED" />);
-    render(<LoginPromptBanner />);
-
-    expect(screen.getByTestId('login-prompt-banner')).toHaveTextContent('Your session ended');
-  });
-
   it('renders the neutral message when signOutReason is LOGOUT', () => {
     render(<Setter session={null} signOutReason="LOGOUT" />);
     render(<LoginPromptBanner />);

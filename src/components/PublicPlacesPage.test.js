@@ -49,13 +49,13 @@ describe('PublicPlacesPage', () => {
     expect(signUpLink).toHaveAttribute('href', '/signup');
     expect(signUpLink).toHaveTextContent('sign up for your own account');
 
-    fireEvent.click(loginLink);
-    fireEvent.click(signUpLink);
+    expect(fireEvent.click(loginLink)).toBe(false);
+    expect(fireEvent.click(signUpLink)).toBe(false);
     expect(onRequestLogin).toHaveBeenCalledTimes(1);
     expect(onRequestSignUp).toHaveBeenCalledTimes(1);
   });
 
-  it('does not show the guest sign-up invitation for signed-in viewers', () => {
+  it('hides the sign-up prompt by default', () => {
     render(<PublicPlacesPage username="alice" placeCategory="country" />);
 
     expect(screen.queryByTestId('public-places-login-link')).not.toBeInTheDocument();

@@ -9,7 +9,7 @@
 //   - basic rendering sanity: the username/password fields and submit
 //     control are present and accessible by label/role (Requirements 1.1,
 //     1.2 -- the broader "Map_View is default"/"login control visible"
-//     behavior belongs to AuthGate, task 19.x, not yet implemented)
+//     behavior belongs to AuthGate and is covered by AuthGate.test.js)
 //
 // `authenticationService.login` is mocked so no real Cognito call happens;
 // `validateCredentials` is left as the real implementation (via
@@ -47,7 +47,7 @@ function ResetSharedState() {
   const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   React.useEffect(() => {
     setSession(null);
-    setVisitedPlaceIdsByCategory({ 'us-state': {}, 'canada-state': {}, country: {} });
+    setVisitedPlaceIdsByCategory({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;

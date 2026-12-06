@@ -37,19 +37,36 @@
 
 import fc from 'fast-check';
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 
 import {
   MapView,
   COUNTY_INITIAL_CENTER,
   focusCountyMapAtMinimumZoom,
-  setMapMinimumZoomForCategory,
   countyRegionsFromFeatureCollection,
 } from './MapView';
 import { useGoogleMapsLoader, GOOGLE_MAPS_SCRIPT_ID } from './useGoogleMapsLoader';
 import { usePlaceBoundariesLoader } from '../data/placeBoundaries';
-import { useSelectedPlaceCategory, useInfoPanelPlaceId, useSession } from '../state/sharedState';
-import { COUNTY_MINIMUM_ZOOM } from '../state/useViewportCountyBoundaries';
+import {
+  useSelectedPlaceCategory,
+  useInfoPanelPlaceId,
+  useSession,
+  useVisitedPlaceIdsByCategory,
+  useLocalSaveNotice,
+} from '../state/sharedState';
+import { emptyVisitedPlaceIds, GUEST_VISITED_PLACES_STORAGE_KEY } from '../state/guestVisitedPlacesStorage';
+
+// When set, replaces the viewport county loader's result (it is otherwise
+// the real hook).
+let mockCountyBoundaries = null;
+jest.mock('../state/useViewportCountyBoundaries', () => {
+  const actual = jest.requireActual('../state/useViewportCountyBoundaries');
+  return {
+    ...actual,
+    useViewportCountyBoundaries: (...args) =>
+      mockCountyBoundaries ?? actual.useViewportCountyBoundaries(...args),
+  };
+});
 
 function resetGoogleMapsLoaderSingleton() {
   function ResetHarness() {
@@ -139,7 +156,27 @@ function setSessionTo(session) {
   unmount();
 }
 
+// The visited-place store and the "Saved locally" notice are shared state
+// too; guest clicks also persist to localStorage.
+function resetVisitedPlacesAndNotice() {
+  function ResetHarness() {
+    const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
+    const [, setLocalSaveNotice] = useLocalSaveNotice();
+    React.useEffect(() => {
+      setVisitedPlaceIdsByCategory(emptyVisitedPlaceIds());
+      setLocalSaveNotice(null);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+  }
+
+  const { unmount } = render(<ResetHarness />);
+  unmount();
+}
+
 beforeEach(() => {
+  window.localStorage.clear();
+  resetVisitedPlacesAndNotice();
   setSessionTo(null);
   resetGoogleMapsLoaderSingleton();
   resetPlaceBoundariesLoaderSingleton('us-state');
@@ -151,6 +188,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setSessionTo(null);
+  mockCountyBoundaries = null;
   delete window.google;
   global.fetch = undefined;
   document.querySelectorAll(`#${GOOGLE_MAPS_SCRIPT_ID}`).forEach((scriptTag) => scriptTag.remove());
@@ -176,14 +214,35 @@ describe('MapView county viewport focus', () => {
     expect(map.setZoom).toHaveBeenCalledWith(5);
   });
 
-  it('sets a county-specific minimum zoom and restores the normal minimum for other categories', () => {
-    const map = { setOptions: jest.fn() };
+  it('gives the map a minimum zoom of 5 in county mode and 0 for other categories', async () => {
+    mockCountyBoundaries = { status: 'below-zoom', featureCollection: null, error: null, retry() {} };
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
+    });
+    const mapConstructor = jest.fn().mockImplementation(function Map() {
+      this.setOptions = jest.fn();
+      this.addListener = jest.fn(() => ({ remove: jest.fn() }));
+    });
+    window.google = { maps: { Map: mapConstructor, importLibrary: jest.fn().mockResolvedValue({}) } };
 
-    setMapMinimumZoomForCategory(map, true);
-    setMapMinimumZoomForCategory(map, false);
+    let setSelectedPlaceCategory;
+    function Harness() {
+      [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
+      return <MapView />;
+    }
+    render(<Harness />);
+    act(() => {
+      getMapScriptTag().onload();
+    });
+    await screen.findByTestId('google-map-canvas');
+    const map = mapConstructor.mock.instances[0];
 
-    expect(map.setOptions).toHaveBeenNthCalledWith(1, { minZoom: COUNTY_MINIMUM_ZOOM });
-    expect(map.setOptions).toHaveBeenNthCalledWith(2, { minZoom: 0 });
+    act(() => setSelectedPlaceCategory('us-county'));
+    expect(map.setOptions).toHaveBeenLastCalledWith({ minZoom: 5 });
+
+    act(() => setSelectedPlaceCategory('us-state'));
+    expect(map.setOptions).toHaveBeenLastCalledWith({ minZoom: 0 });
   });
 
   it('preserves a map that is already at county detail', () => {
@@ -280,7 +339,7 @@ describe('MapView - combined loading indicator clears only when both sources are
 });
 
 describe('MapView - error identification', () => {
-  it('shows the map-only failure message with only the map retry button when the map script fails and the region data loads successfully', async () => {
+  it('shows the map-only failure message with only the map retry button when the map script fails and the region fetch has not failed', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ type: 'FeatureCollection', features: [] }),
@@ -294,7 +353,7 @@ describe('MapView - error identification', () => {
     });
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/map failed to load/i);
+    expect(within(alert).getByText('The map failed to load.')).toBeInTheDocument();
     expect(screen.getByText('Retry loading map')).toBeInTheDocument();
     expect(screen.queryByText('Retry loading region data')).toBeNull();
   });
@@ -305,7 +364,7 @@ describe('MapView - error identification', () => {
     render(<MapView />);
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/region data failed to load/i);
+    expect(within(alert).getByText('The region data failed to load.')).toBeInTheDocument();
     expect(screen.getByText('Retry loading region data')).toBeInTheDocument();
     expect(screen.queryByText('Retry loading map')).toBeNull();
   });
@@ -688,91 +747,6 @@ describe('MapView - switching useSelectedPlaceCategory (task 29.1, Requirements 
     return { mapConstructor, polygonConstructor };
   }
 
-  it('loads and renders a different category’s boundaries, and tears down the previous category’s polygons, when useSelectedPlaceCategory changes', async () => {
-    global.fetch = mockFetchByAssetPath();
-    const { polygonConstructor } = setUpMapsStub();
-
-    let setSelectedPlaceCategory;
-    function Harness() {
-      [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-      return <MapView />;
-    }
-
-    render(<Harness />);
-
-    const scriptTag = getMapScriptTag();
-    act(() => {
-      scriptTag.onload();
-    });
-
-    await waitFor(() => expect(screen.getByTestId('google-map-canvas')).toBeInTheDocument());
-
-    // us-state's single polygon (California) was constructed.
-    await waitFor(() =>
-      expect(polygonConstructor).toHaveBeenCalledTimes(US_STATE_REGIONS_FIXTURE.features.length)
-    );
-    const usStatePolygonInstances = polygonConstructor.mock.instances.slice();
-    const [caPolygon] = usStatePolygonInstances;
-    expect(caPolygon.setMap).not.toHaveBeenCalled();
-
-    // Switch the Selected_Place_Category -- MapView should fetch and
-    // render 'canada-state's boundaries instead.
-    act(() => {
-      setSelectedPlaceCategory('canada-state');
-    });
-
-    await waitFor(() =>
-      expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('canada'))
-    );
-
-    // Once the canada-state boundary fetch resolves and the overlay
-    // remounts (key={selectedPlaceCategory}), the previous (us-state)
-    // polygon is torn down via the cleanup's setMap(null)...
-    await waitFor(() => expect(caPolygon.setMap).toHaveBeenCalledWith(null));
-
-    // ...and a new polygon is constructed for the new category's single
-    // region (Ontario).
-    await waitFor(() => {
-      const newInstances = polygonConstructor.mock.instances.filter(
-        (instance) => !usStatePolygonInstances.includes(instance)
-      );
-      expect(newInstances).toHaveLength(CANADA_PROVINCE_REGIONS_FIXTURE.features.length);
-    });
-  });
-
-  it('colors the new category’s boundaries using only that category’s visited-id slice after a switch', async () => {
-    global.fetch = mockFetchByAssetPath();
-    setUpMapsStub();
-
-    let setSelectedPlaceCategory;
-    function Harness() {
-      [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-      return <MapView />;
-    }
-
-    render(<Harness />);
-
-    const scriptTag = getMapScriptTag();
-    act(() => {
-      scriptTag.onload();
-    });
-
-    await waitFor(() => expect(screen.getByTestId('google-map-canvas')).toBeInTheDocument());
-
-    act(() => {
-      setSelectedPlaceCategory('canada-state');
-    });
-
-    await waitFor(() =>
-      expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('canada'))
-    );
-
-    // The new category's list/info-panel should be driven by 'canada-state's
-    // (empty, guest) visited slice, not 'us-state's -- observable via the
-    // visited/not-visited lists rendering Ontario as not-visited.
-    await waitFor(() => expect(screen.getByText('Ontario')).toBeInTheDocument());
-  });
-
   // Task 29.3 (Requirement 15.4, design.md "PlaceInfoPanel"): a placeId set
   // while hovering/clicking under one category has no defined meaning
   // against a different category's boundaries, so MapView must reset it to
@@ -899,12 +873,8 @@ describe('MapView - switching useSelectedPlaceCategory (task 29.1, Requirements 
 describe('MapView - Property 27: exactly one category’s boundaries are ever current after a switch (task 29.4)', () => {
   // Feature: state-visit-tracker, Property 27: Switching the Selected_Place_Category always results in exactly one category's boundaries being current
   //
-  // Generalizes the fixed-example test above ("loads and renders a
-  // different category's boundaries, and tears down the previous
-  // category's polygons, when useSelectedPlaceCategory changes", task
-  // 29.1), which only exercises ONE hardcoded switch (us-state ->
-  // canada-state), into an arbitrary property: for ANY sequence of
-  // switches among the app's three real Place_Category values, at every
+  // For ANY sequence of switches among the static place categories
+  // (task 29.1's remount-on-switch behavior), at every
   // point after each switch is applied and its data has loaded, the set
   // of "live" (not torn down) polygons corresponds to exactly the
   // most-recently-selected category -- every polygon belonging to any
@@ -924,9 +894,7 @@ describe('MapView - Property 27: exactly one category’s boundaries are ever cu
   // numRuns is reduced from the file-wide default of 100 (used by simpler
   // pure-function properties elsewhere in this codebase) to 8: each run
   // performs a real component mount plus 3-6 sequential
-  // act()-wrapped-fetch-and-remount round trips. The fixed category-switch
-  // tests above cover the named scenarios; this property samples additional
-  // sequences without making the focused MapView suite prohibitively slow.
+  // act()-wrapped-fetch-and-remount round trips.
   const CATEGORY_ASSET_SUBSTRING = {
     'us-state': 'stateBoundaries',
     'canada-state': 'canadaProvinceBoundaries',
@@ -1515,6 +1483,8 @@ describe('MapView - public shared places', () => {
     expect(
       global.fetch.mock.calls.filter(([, init]) => init && init.method === 'POST')
     ).toHaveLength(0);
+    expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
+    expect(screen.queryByTestId('state-info-panel-saved-locally')).toBeNull();
   });
 
   it('removes public polygons before showing the guest map after the public view is left', async () => {
@@ -1567,7 +1537,7 @@ describe('MapView - public shared places', () => {
     rerender(<MapView />);
 
     await screen.findByTestId('not-visited-state-item-CA');
-    expect(publicPolygons.every((polygon) => polygon.setMap.mock.calls.length > 0)).toBe(true);
+    publicPolygons.forEach((polygon) => expect(polygon.setMap).toHaveBeenCalledWith(null));
     expect(polygonConstructor).toHaveBeenCalledTimes(4);
   });
 });

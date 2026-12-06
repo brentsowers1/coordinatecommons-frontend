@@ -1,5 +1,5 @@
-// Integration test (task 17.4): guest local marks persist across a
-// re-render and never trigger a Visit_Record_API call.
+// Integration test (task 17.4): a guest's map click is stored in shared state
+// and local storage and never triggers a Visit_Record_API call.
 //
 // This spans the real wiring across three layers, rather than testing any
 // one of them in isolation (which tasks 14.2-14.5 and
@@ -10,7 +10,7 @@
 //       -> handleStateBoundaryClick (pure toggle logic)
 //         -> apiClient.saveVisitedState (spied; must NEVER be called for a guest)
 //
-// Requirement 9.1: a guest's marks persist in memory for the session.
+// Requirement 9.1: a guest's marks persist locally (in the browser's local storage).
 // Requirement 9.4: an unauthenticated user's marks are never sent to the
 // Visit_Record_API.
 //
@@ -29,6 +29,10 @@ import {
   usePendingPlaceIds,
   useToastError,
 } from '../state/sharedState';
+import {
+  GUEST_VISITED_PLACES_STORAGE_KEY,
+  emptyVisitedPlaceIds,
+} from '../state/guestVisitedPlacesStorage';
 
 const REGIONS = [
   {
@@ -93,6 +97,7 @@ function setUpFakeGoogleMaps() {
 
 afterEach(() => {
   delete window.google;
+  window.localStorage.clear();
 });
 
 function resetSharedState() {
@@ -103,8 +108,8 @@ function resetSharedState() {
     const [, setToastError] = useToastError();
     React.useEffect(() => {
       setSession(null);
-      setVisitedPlaceIdsByCategory({ 'us-state': {}, 'canada-state': {}, country: {} });
-      setPendingPlaceIds({ 'us-state': {}, 'canada-state': {}, country: {} });
+      setVisitedPlaceIdsByCategory(emptyVisitedPlaceIds());
+      setPendingPlaceIds(emptyVisitedPlaceIds());
       setToastError(null);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -143,13 +148,13 @@ function GuestMapHarness({ map, apiClient }) {
   );
 }
 
-describe('Guest local marks persistence across a re-render (integration)', () => {
-  it('keeps a mark made while unauthenticated in memory across a re-render, and never calls the Visit_Record_API', async () => {
+describe('Guest local marks persistence (integration)', () => {
+  it('stores a mark made while unauthenticated in shared state and local storage, and never calls the Visit_Record_API', async () => {
     setUpFakeGoogleMaps();
     const map = makeFakeMap();
     const apiClient = { saveVisitedState: jest.fn() };
 
-    const { rerender, getByTestId } = render(<GuestMapHarness map={map} apiClient={apiClient} />);
+    const { getByTestId } = render(<GuestMapHarness map={map} apiClient={apiClient} />);
 
     // Guest/unauthenticated: no session was set (resetSharedState left it
     // null), and visitedStateIds starts empty.
@@ -168,16 +173,11 @@ describe('Guest local marks persistence across a re-render (integration)', () =>
     });
 
     expect(getByTestId('visited-state-ids-probe').textContent).toBe(JSON.stringify({ CA: true }));
+    expect(
+      JSON.parse(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY))['us-state']
+    ).toEqual({ CA: true });
 
-    // Re-render the component tree. Because useVisitedPlaceIdsByCategory is
-    // shared state (make-shared-state-hook's module-level state), not local
-    // component state, the mark must survive this re-render.
-    rerender(<GuestMapHarness map={map} apiClient={apiClient} />);
-
-    expect(getByTestId('visited-state-ids-probe').textContent).toBe(JSON.stringify({ CA: true }));
-
-    // Requirement 9.4: guest marks never hit the Visit_Record_API, before
-    // or after the re-render.
+    // Requirement 9.4: guest marks never hit the Visit_Record_API.
     expect(apiClient.saveVisitedState).not.toHaveBeenCalled();
   });
 });

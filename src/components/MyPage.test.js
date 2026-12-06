@@ -1,20 +1,23 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 let mockSession = null;
 
+// The local (guest) marks differ from the records loaded for a signed-in user,
+// so a test can tell which of the two MyPage shows.
 jest.mock('../state/sharedState', () => ({
   useSession: () => [mockSession],
   useSignOutReason: () => [null],
   useVisitedPlaceIdsByCategory: () => [
-    { 'us-state': {}, 'us-county': { '06075': true }, 'canada-state': {}, country: {} },
+    { 'us-state': {}, 'us-county': { '06075': true, '48201': true }, 'canada-state': {}, country: {} },
   ],
 }));
 
+const mockLoadPlaceBoundaries = jest.fn((placeCategory) => ({
+  status: 'ready',
+  placeBoundaries: [{ placeId: `${placeCategory}-1`, name: placeCategory, polygons: [] }],
+}));
 jest.mock('../data/placeBoundaries', () => ({
-  usePlaceBoundariesLoader: (placeCategory) => ({
-    status: 'ready',
-    placeBoundaries: [{ placeId: `${placeCategory}-1`, name: placeCategory, polygons: [] }],
-  }),
+  usePlaceBoundariesLoader: (placeCategory) => mockLoadPlaceBoundaries(placeCategory),
 }));
 
 jest.mock('../state/useVisitedPlacesLoader', () => ({
@@ -26,6 +29,10 @@ jest.mock('../state/useVisitedPlacesLoader', () => ({
 }));
 
 import { MyPage } from './MyPage';
+
+afterEach(() => {
+  delete navigator.clipboard;
+});
 
 describe('MyPage for a signed-out visitor', () => {
   beforeEach(() => {
@@ -44,6 +51,12 @@ describe('MyPage for a signed-out visitor', () => {
     fireEvent.click(screen.getByTestId('login-prompt-signup-link'));
     expect(onRequestLogin).toHaveBeenCalledTimes(1);
     expect(onRequestSignUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the visitor\'s local marks rather than loaded records', () => {
+    render(<MyPage />);
+
+    expect(screen.getByTestId('my-page-visited-count-us-county')).toHaveTextContent(/^2$/);
   });
 
   it.each(['us-state', 'us-county', 'canada-state', 'country'])(
@@ -151,9 +164,9 @@ describe('MyPage public place links', () => {
   it('uses the county catalog total without loading county geometry', () => {
     render(<MyPage />);
 
-    expect(screen.getByTestId('my-page-visited-count-us-county')).toHaveTextContent('1');
-    const countyRow = screen.getByTestId('my-page-row-us-county');
-    expect(countyRow).toHaveTextContent('3144');
+    expect(screen.getByTestId('my-page-visited-count-us-county')).toHaveTextContent(/^1$/);
+    expect(screen.getByTestId('my-page-row-us-county')).toHaveTextContent('3144');
+    expect(mockLoadPlaceBoundaries).not.toHaveBeenCalledWith('us-county');
   });
 
   it.each([
@@ -175,14 +188,12 @@ describe('MyPage public place links', () => {
     render(<MyPage />);
 
     const california = screen.getByTestId('my-page-county-state-row-CA');
+    const cellTexts = (row) => within(row).getAllByRole('cell').map((cell) => cell.textContent);
     expect(california).toHaveTextContent('California');
-    expect(california).toHaveTextContent('1');
-    expect(california).toHaveTextContent('58');
-    expect(california).toHaveTextContent('1.7%');
+    expect(cellTexts(california)).toEqual(['1', '58', '1.7%']);
 
     const texas = screen.getByTestId('my-page-county-state-row-TX');
-    expect(texas).toHaveTextContent('254');
-    expect(texas).toHaveTextContent('0.0%');
+    expect(cellTexts(texas)).toEqual(['0', '254', '0.0%']);
     expect(screen.queryByTestId('my-page-county-state-row-total')).not.toBeInTheDocument();
   });
 });

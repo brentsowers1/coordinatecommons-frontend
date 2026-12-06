@@ -1,9 +1,7 @@
-// Minimal smoke test for StateBoundaryOverlay (task 12.5). Comprehensive
-// coverage (exact polygon count, color-update timing) is deferred to tasks
-// 12.6/12.7 per tasks.md; this just confirms rendering, hit-testing wiring,
-// and cleanup don't crash and behave as expected against a stubbed Maps API.
+// Tests for StateBoundaryOverlay against a stubbed Maps API: polygon
+// construction, hit-testing wiring, fill colors, hover styling, and
+// touch-only behavior. Unmount cleanup is not covered here.
 
-import React from 'react';
 import fc from 'fast-check';
 import { render, act, cleanup } from '@testing-library/react';
 
@@ -190,24 +188,6 @@ describe('StateBoundaryOverlay - smoke test', () => {
     expect(polygons[1].options.fillColor).toBe(VISITED_FILL_COLOR);
   });
 
-  it('updates polygon fill colors when visitedStateIds changes, without recreating polygons', () => {
-    const polygons = setUpFakeGoogleMaps();
-    const map = makeFakeMap();
-
-    function Harness() {
-      const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-      React.useEffect(() => {
-        setVisitedPlaceIdsByCategory((previous) => ({ ...previous, 'us-state': { CA: true } }));
-      }, [setVisitedPlaceIdsByCategory]);
-      return <StateBoundaryOverlay map={map} regions={REGIONS} />;
-    }
-
-    render(<Harness />);
-
-    expect(polygons).toHaveLength(REGIONS.length);
-    expect(polygons.some((polygon) => polygon.setOptions.mock.calls.length > 0)).toBe(true);
-  });
-
   it("updates the affected region's fill color synchronously (well within 1 second) via setOptions, without recreating any polygon, when visitedStateIds changes", () => {
     // useVisitedPlaceIdsByCategory is shared state that persists across
     // tests in this file, so reset its 'us-state' slice to {} before this
@@ -277,6 +257,7 @@ describe('StateBoundaryOverlay - smoke test', () => {
       map.trigger('mousemove', { latLng: { lat: 0, lng: 0 } });
     });
     expect(caPolygon.setOptions).toHaveBeenCalledWith({ strokeWeight: HOVERED_STROKE_WEIGHT, fillOpacity: HOVERED_FILL_OPACITY });
+    expect(polygons[1].setOptions).not.toHaveBeenCalledWith(expect.objectContaining({ fillOpacity: HOVERED_FILL_OPACITY }));
 
     act(() => {
       map.trigger('mouseout', {});
@@ -308,70 +289,11 @@ describe('StateBoundaryOverlay - smoke test', () => {
     expect(nvPolygon.setOptions).toHaveBeenCalledWith({ strokeWeight: HOVERED_STROKE_WEIGHT, fillOpacity: HOVERED_FILL_OPACITY });
   });
 
-  it('applies the configured hover opacity and restores it when the mouse leaves', () => {
-    const polygons = setUpFakeGoogleMaps();
-    const map = makeFakeMap();
-
-    render(<StateBoundaryOverlay map={map} regions={REGIONS} />);
-
-    expect(DEFAULT_FILL_OPACITY).toBe(0.5);
-    expect(HOVERED_FILL_OPACITY).toBe(0.7);
-    expect(HOVERED_FILL_OPACITY).toBeGreaterThan(DEFAULT_FILL_OPACITY);
-    const [caPolygon, nvPolygon] = polygons;
-
-    act(() => {
-      map.trigger('mousemove', { latLng: { lat: 0, lng: 0 } }); // hits CA
-    });
-    expect(caPolygon.setOptions).toHaveBeenCalledWith(
-      expect.objectContaining({ fillOpacity: HOVERED_FILL_OPACITY })
-    );
-    // The region that is not hovered is never made less transparent.
-    expect(nvPolygon.setOptions).not.toHaveBeenCalledWith(
-      expect.objectContaining({ fillOpacity: HOVERED_FILL_OPACITY })
-    );
-
-    act(() => {
-      map.trigger('mouseout', {});
-    });
-    expect(caPolygon.setOptions).toHaveBeenLastCalledWith(
-      expect.objectContaining({ fillOpacity: DEFAULT_FILL_OPACITY })
-    );
-  });
 });
 
 describe('StateBoundaryOverlay - reads the visited-id slice for the Selected_Place_Category (task 29.1, Requirement 15.3)', () => {
-  it("colors a region visited only when it is visited within the CURRENT Selected_Place_Category's slice, ignoring a different category's slice with the same placeId marked visited", () => {
-    // Reset shared state (persists across tests in this file) so this
-    // test starts from a known baseline.
-    let resetSelectedPlaceCategory;
-    let resetVisitedPlaceIdsByCategory;
-    function ResetHarness() {
-      [, resetSelectedPlaceCategory] = useSelectedPlaceCategory();
-      [, resetVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-      return null;
-    }
-    render(<ResetHarness />);
-    act(() => {
-      resetSelectedPlaceCategory('us-state');
-      // 'CA' marked visited under 'canada-state' only -- must NOT affect
-      // the 'us-state' rendering below (Requirement 15.1/15.3).
-      resetVisitedPlaceIdsByCategory({
-        'us-state': {},
-        'canada-state': { CA: true },
-        country: {},
-      });
-    });
-    cleanup();
-
-    const polygons = setUpFakeGoogleMaps();
-    const map = makeFakeMap();
-
-    render(<StateBoundaryOverlay map={map} regions={REGIONS} />);
-
-    const [caPolygon] = polygons;
-    expect(caPolygon.options.fillColor).toBe(NOT_VISITED_FILL_COLOR);
-  });
-
+  // 'CA' is visited under 'canada-state' only, so it must stay unvisited
+  // while 'us-state' is selected (Requirement 15.1/15.3).
   it("re-colors using the newly Selected_Place_Category's slice when useSelectedPlaceCategory changes", () => {
     let resetSelectedPlaceCategory;
     let resetVisitedPlaceIdsByCategory;
@@ -480,6 +402,7 @@ describe('StateBoundaryOverlay - Property 21 (touch-only devices)', () => {
       map.trigger('mouseout', {});
     });
 
+    expect(polygons).toHaveLength(2);
     polygons.forEach((polygon) => {
       const strokeWeightCalls = polygon.setOptions.mock.calls.filter(
         ([options]) =>

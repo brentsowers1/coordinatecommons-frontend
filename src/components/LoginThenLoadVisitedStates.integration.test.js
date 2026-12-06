@@ -12,7 +12,7 @@
 //     -> LoginPage/LoginForm
 //       -> authenticationService.login() (mocked) resolves a Session
 //         -> LoginPage's handleLoginSuccess sets useSession + clears the
-//            'us-state' slice of useVisitedPlaceIdsByCategory
+//            visited-places store (useVisitedPlaceIdsByCategory)
 //           -> AuthGate observes session !== null, switches back to MapPage
 //             -> MapView (now with a non-null session) mounts
 //               useVisitedStatesLoader(session), which calls
@@ -100,8 +100,8 @@ function resetSharedState() {
     const [, setToastError] = useToastError();
     React.useEffect(() => {
       setSession(null);
-      setVisitedPlaceIdsByCategory({ 'us-state': {}, 'canada-state': {}, country: {} });
-      setPendingPlaceIds({ 'us-state': {}, 'canada-state': {}, country: {} });
+      setVisitedPlaceIdsByCategory({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
+      setPendingPlaceIds({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
       setToastError(null);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -232,9 +232,9 @@ describe('Login followed by the Requirement 4 load (integration)', () => {
     // initial guest render.
     await waitFor(() => expect(screen.getByTestId('map-view')).toBeInTheDocument());
 
-    // Simulate a guest map click: it has added a local mark to shared state
-    // and to the pre-existing loader cache. Login must discard both before
-    // requesting the authenticated user's records.
+    // Seed a guest mark plus a stale loader cache from a previous session
+    // (guest clicks never write that cache). Login must clear both, or the
+    // stale cache would be reused instead of loading the user's records.
     seedGuestVisitedStates({ NV: true });
     expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe(
       JSON.stringify({ NV: true })

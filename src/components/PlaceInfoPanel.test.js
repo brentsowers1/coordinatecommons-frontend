@@ -20,9 +20,6 @@ describe('PlaceInfoPanel - fixed (non-tooltip) positioning', () => {
     const panel = screen.getByTestId('state-info-panel');
 
     expect(panel).toHaveStyle({ position: 'static' });
-    expect(panel.style.position).not.toBe('absolute');
-    expect(panel.style.position).not.toBe('fixed');
-    expect(panel.style.position).not.toBe('sticky');
   });
 
   it('does not set any top/left offsets tied to a cursor position', () => {
@@ -34,26 +31,6 @@ describe('PlaceInfoPanel - fixed (non-tooltip) positioning', () => {
     expect(panel.style.left).toBe('');
   });
 
-  it('renders identically regardless of mouse position, since there is no cursor-tracking logic', () => {
-    const { unmount } = render(<PlaceInfoPanel regions={[]} />);
-    const firstRenderStyle = screen.getByTestId('state-info-panel').getAttribute('style');
-    unmount();
-
-    // Simulate mouse movement before re-rendering; the component has no
-    // cursor-position state, so this should have zero effect on its markup.
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 500, clientY: 500 }));
-
-    render(<PlaceInfoPanel regions={[]} />);
-    const secondRenderStyle = screen.getByTestId('state-info-panel').getAttribute('style');
-
-    expect(secondRenderStyle).toBe(firstRenderStyle);
-  });
-
-  it('renders the neutral placeholder when infoPanelPlaceId is null (sanity check)', () => {
-    render(<PlaceInfoPanel regions={[]} />);
-
-    expect(screen.getByTestId('state-info-panel-placeholder')).toBeInTheDocument();
-  });
 });
 
 // Unit tests for the "saving..." indicator (a real, user-visible signal for
@@ -70,10 +47,12 @@ describe('PlaceInfoPanel - "saving..." indicator', () => {
     const [, setInfoPanelPlaceId] = useInfoPanelPlaceId();
     const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
     const [, setPendingPlaceIds] = usePendingPlaceIds();
+    const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
     React.useEffect(() => {
+      setSelectedPlaceCategory('us-state');
       setInfoPanelPlaceId(infoPanelPlaceId);
-      setVisitedPlaceIdsByCategory({ 'us-state': visitedPlaceIds, 'canada-state': {}, country: {} });
-      setPendingPlaceIds({ 'us-state': pendingPlaceIds, 'canada-state': {}, country: {} });
+      setVisitedPlaceIdsByCategory({ 'us-state': visitedPlaceIds, 'us-county': {}, 'canada-state': {}, country: {} });
+      setPendingPlaceIds({ 'us-state': pendingPlaceIds, 'us-county': {}, 'canada-state': {}, country: {} });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     return null;
@@ -205,7 +184,12 @@ describe('PlaceInfoPanel - "Saved locally" confirmation', () => {
     expect(screen.getByTestId('state-info-panel-saved-locally')).toBeInTheDocument();
 
     act(() => {
-      jest.advanceTimersByTime(3000);
+      jest.advanceTimersByTime(2999);
+    });
+    expect(screen.getByTestId('state-info-panel-saved-locally')).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(1);
     });
 
     expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
@@ -228,8 +212,8 @@ describe('PlaceInfoPanel - Selected_Place_Category scoping', () => {
       const [, setInfoPanelPlaceId] = useInfoPanelPlaceId();
       React.useEffect(() => {
         setSelectedPlaceCategory('us-state');
-        setVisitedPlaceIdsByCategory({ 'us-state': {}, 'canada-state': {}, country: {} });
-        setPendingPlaceIds({ 'us-state': {}, 'canada-state': {}, country: {} });
+        setVisitedPlaceIdsByCategory({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
+        setPendingPlaceIds({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
         setInfoPanelPlaceId(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
@@ -268,8 +252,8 @@ describe('PlaceInfoPanel - Selected_Place_Category scoping', () => {
     render(
       <FullSetter
         selectedPlaceCategory="canada-state"
-        visitedPlaceIdsByCategory={{ 'us-state': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
-        pendingPlaceIdsByCategory={{ 'us-state': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
+        visitedPlaceIdsByCategory={{ 'us-state': {}, 'us-county': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
+        pendingPlaceIdsByCategory={{ 'us-state': {}, 'us-county': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
       />
     );
 
@@ -279,7 +263,7 @@ describe('PlaceInfoPanel - Selected_Place_Category scoping', () => {
     expect(screen.getByTestId('state-info-panel-saving')).toBeInTheDocument();
   });
 
-  it('switches back to reflecting the us-state slice when the category is switched back', () => {
+  it('reflects the us-state slice when us-state is selected, even if canada-state has the same placeId visited and pending', () => {
     function SwitchBackSetter() {
       const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
       React.useEffect(() => {
@@ -294,8 +278,8 @@ describe('PlaceInfoPanel - Selected_Place_Category scoping', () => {
     render(
       <FullSetter
         selectedPlaceCategory="canada-state"
-        visitedPlaceIdsByCategory={{ 'us-state': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
-        pendingPlaceIdsByCategory={{ 'us-state': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
+        visitedPlaceIdsByCategory={{ 'us-state': {}, 'us-county': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
+        pendingPlaceIdsByCategory={{ 'us-state': {}, 'us-county': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
       />
     );
     render(<SwitchBackSetter />);

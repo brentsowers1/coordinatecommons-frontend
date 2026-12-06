@@ -18,7 +18,7 @@ function Setter({ visitedStateIds, selectedPlaceCategory }) {
   const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
   React.useEffect(() => {
-    setVisitedPlaceIdsByCategory({ 'us-state': visitedStateIds, 'canada-state': {}, country: {} });
+    setVisitedPlaceIdsByCategory({ 'us-state': visitedStateIds, 'us-county': {}, 'canada-state': {}, country: {} });
     if (selectedPlaceCategory != null) {
       setSelectedPlaceCategory(selectedPlaceCategory);
     }
@@ -37,16 +37,6 @@ describe('PlaceVisitStatusLists', () => {
     // since it lives at module scope and persists across tests in this
     // file (same convention as the Setter harness for the other hooks).
     setUpSharedState({ visitedStateIds: {}, selectedPlaceCategory: 'us-state' });
-  });
-
-  it('renders both columns with the correct test-ids', () => {
-    setUpSharedState({ visitedStateIds: { CA: true } });
-
-    render(<PlaceVisitStatusLists regions={REGIONS} />);
-
-    expect(screen.getByTestId('visited-states-lists')).toBeInTheDocument();
-    expect(screen.getByTestId('visited-states-list')).toBeInTheDocument();
-    expect(screen.getByTestId('not-visited-states-list')).toBeInTheDocument();
   });
 
   it('places a region whose stateId is in visitedStateIds in the visited list and not the not-visited list', () => {
@@ -120,6 +110,7 @@ describe('PlaceVisitStatusLists', () => {
       React.useEffect(() => {
         setVisitedPlaceIdsByCategory({
           'us-state': { CA: true },
+          'us-county': {},
           'canada-state': { NY: true },
           country: {},
         });

@@ -50,7 +50,7 @@ describe('shared places routes', () => {
   });
 
   it('treats malformed, missing, and unsupported public routes as the map route', () => {
-    expect(parsePath('/places/%E0%A4%A/us-state').page).toBe('map');
+    expect(parsePath('/places/%E0%A4%A/us-state')).toEqual({ page: 'map', pathname: '/' });
     expect(parsePath('/places/username').page).toBe('map');
     expect(parsePath('/places/username/city').page).toBe('map');
   });

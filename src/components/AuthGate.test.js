@@ -160,19 +160,8 @@ function SessionClearer() {
 }
 
 function SelectedPlaceCategoryControl() {
-  const [selectedPlaceCategory, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-  return (
-    <>
-      <button
-        type="button"
-        data-testid="set-country-category"
-        onClick={() => setSelectedPlaceCategory('country')}
-      >
-        Select countries
-      </button>
-      <div data-testid="selected-place-category">{selectedPlaceCategory}</div>
-    </>
-  );
+  const [selectedPlaceCategory] = useSelectedPlaceCategory();
+  return <div data-testid="selected-place-category">{selectedPlaceCategory}</div>;
 }
 
 beforeEach(() => {
@@ -226,15 +215,14 @@ describe('AuthGate', () => {
       </>
     );
 
-    expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
-    expect(document.querySelector('header')).not.toBeNull();
+    const header = document.querySelector('header');
+    expect(header).toContainElement(screen.getByTestId('mock-top-nav'));
 
     act(() => {
       fireEvent.click(screen.getByTestId('set-session'));
     });
 
-    expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
-    expect(document.querySelector('header')).not.toBeNull();
+    expect(header).toContainElement(screen.getByTestId('mock-top-nav'));
   });
 
   it('discards the signed-out visitor\'s local marks when a session is restored on reload', async () => {
@@ -275,9 +263,15 @@ describe('AuthGate', () => {
     expect(screen.getByTestId('visited-probe').textContent).toBe('{"CA":true}');
 
     await act(async () => {
-      render(<AuthGate />);
+      render(
+        <>
+          <AuthGate />
+          <SessionProbeForSignUp />
+        </>
+      );
     });
 
+    expect(screen.getByTestId('session-probe-signup')).toHaveTextContent('has-session');
     expect(screen.getByTestId('visited-probe').textContent).toBe('{}');
   });
 
@@ -286,6 +280,7 @@ describe('AuthGate', () => {
 
     fireEvent.click(screen.getByTestId('mock-country-link'));
 
+    expect(window.location.pathname).toBe('/countries');
     expect(screen.getByTestId('mock-top-nav')).toHaveAttribute('data-active-category', 'country');
   });
 
@@ -300,22 +295,14 @@ describe('AuthGate', () => {
     );
 
     fireEvent.click(screen.getByTestId('set-session'));
-    fireEvent.click(screen.getByTestId('set-country-category'));
+    fireEvent.click(screen.getByTestId('mock-country-link'));
+    expect(window.location.pathname).toBe('/countries');
     expect(screen.getByTestId('selected-place-category')).toHaveTextContent('country');
 
     fireEvent.click(screen.getByTestId('clear-session'));
 
+    expect(window.location.pathname).toBe('/');
     expect(screen.getByTestId('selected-place-category')).toHaveTextContent('us-state');
-    expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
-  });
-
-  it('renders LoginPage after the login-prompt link is used', () => {
-    render(<AuthGate />);
-
-    fireEvent.click(screen.getByTestId('login-prompt-login-link'));
-
-    expect(screen.getByTestId('mock-login-page')).toBeInTheDocument();
-    expect(screen.queryByTestId('mock-map-page')).not.toBeInTheDocument();
   });
 
   it('returns to MapPage automatically once the session becomes non-null (Requirements 1.6/1.7)', () => {

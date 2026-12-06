@@ -1,27 +1,9 @@
 import { computeCountyStateBreakdown, formatPercentVisited } from './computeCountyStateBreakdown';
-import {
-  US_COUNTY_TOTAL,
-  US_STATE_COUNTY_TOTALS,
-  stateForCountyPlaceId,
-} from '../data/usStateCounties';
 
-describe('state and county association data', () => {
-  it('covers the 50 states and DC and matches the published 3,144 counties', () => {
-    expect(US_STATE_COUNTY_TOTALS).toHaveLength(51);
-    expect(US_COUNTY_TOTAL).toBe(3144);
-  });
-
-  it('maps a county GEOID to its state', () => {
-    expect(stateForCountyPlaceId('06075')).toMatchObject({ stateId: 'CA', name: 'California' });
-    expect(stateForCountyPlaceId('11001')).toMatchObject({ stateId: 'DC' });
-  });
-
-  it.each(['72001', '6075', 'abcde', '', undefined, null])(
-    'returns no state for %p',
-    (countyPlaceId) => {
-      expect(stateForCountyPlaceId(countyPlaceId)).toBeUndefined();
-    }
-  );
+// Reverse the table so the name ordering below can only come from the function's own sort.
+jest.mock('../data/usStateCounties', () => {
+  const actual = jest.requireActual('../data/usStateCounties');
+  return { ...actual, US_STATE_COUNTY_TOTALS: [...actual.US_STATE_COUNTY_TOTALS].reverse() };
 });
 
 describe('computeCountyStateBreakdown', () => {

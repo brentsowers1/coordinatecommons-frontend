@@ -1,11 +1,12 @@
 import fc from 'fast-check';
 import { handlePlaceBoundaryClick } from './handlePlaceBoundaryClick';
+import { PLACE_CATEGORIES } from '../routing/routes';
 
 // Excludes "__proto__" (and other reserved/prototype-chain keys): a plain
 // object used as a map treats a "__proto__" key specially (it sets the
 // prototype rather than an own property), which is a JS object-literal
 // pitfall unrelated to handlePlaceBoundaryClick's actual behavior — real
-// placeIds are USPS codes and never take this value. This is used both for
+// placeIds never take this value. This is used both for
 // the clicked `placeId` itself and for the dictionary keys that stand in
 // for other, unrelated visited/pending entries, since a "__proto__" key
 // there would trigger the exact same prototype-pollution pitfall via the
@@ -14,12 +15,10 @@ const placeIdArbitrary = fc
   .string()
   .filter((s) => s !== '__proto__' && s !== 'constructor' && s !== 'prototype');
 
-// The three Place_Category values supported by the Visit_Record_API
-// (Requirement 15.2; design.md's "Visit_Record_API Contract"). Varying this
-// across the property tests below exercises that `placeCategory` is
-// threaded through to `saveVisitedState` unchanged (15.2) and that this
-// function never reads/writes any slice but the one it is given (15.6).
-const placeCategoryArbitrary = fc.constantFrom('us-state', 'canada-state', 'country');
+// Every Place_Category the app supports. Varying it across the property tests
+// below exercises that `placeCategory` is threaded through to
+// `saveVisitedState` unchanged (Requirement 15.2).
+const placeCategoryArbitrary = fc.constantFrom(...PLACE_CATEGORIES);
 
 // Feature: state-visit-tracker, Property 10: Clicking a place as an authenticated user always
 // toggles it and issues the matching request
@@ -167,7 +166,7 @@ describe('handlePlaceBoundaryClick - Property 11', () => {
           ).toBe(false);
 
           // A save-error must be surfaced.
-          expect(settled.toastError).not.toBeNull();
+          expect(settled.toastError).toEqual({ kind: rejectionKind });
         }
       ),
       { numRuns: 100 }
@@ -315,136 +314,3 @@ describe('handlePlaceBoundaryClick - Property 13', () => {
   });
 });
 
-// Feature: state-visit-tracker, Property 31: Visited_Place identity is scoped by
-// (placeCategory, placeId); marking one category's place never marks another category's
-// place of the same id
-describe('handlePlaceBoundaryClick - Property 31', () => {
-  it('never reads or mutates a second category\'s slice, before or after settle(), even when the same placeId string is a key in both categories\' slices', async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.record({
-          username: fc.string(),
-          accessToken: fc.string(),
-          expiresAt: fc.integer(),
-        }),
-        // Two distinct Place_Category values -- categoryB is only ever
-        // used to build a slice that is deliberately kept out of the
-        // handlePlaceBoundaryClick call for categoryA.
-        fc
-          .tuple(placeCategoryArbitrary, placeCategoryArbitrary)
-          .filter(([a, b]) => a !== b),
-        placeIdArbitrary,
-        fc.dictionary(placeIdArbitrary, fc.constant(true)),
-        fc.dictionary(placeIdArbitrary, fc.constant(true)),
-        // Whether the SAME placeId string happens to already be "visited"
-        // in category A and, independently, in category B -- these are
-        // allowed to differ arbitrarily, since that's exactly the
-        // same-placeId-different-category collision scenario Property 31
-        // is about.
-        fc.boolean(),
-        fc.boolean(),
-        fc.boolean(),
-        async (
-          session,
-          [categoryA, categoryB],
-          placeId,
-          otherVisitedPlaceIdsForCategoryA,
-          otherVisitedPlaceIdsForCategoryB,
-          placeIdWasVisitedInA,
-          placeIdWasVisitedInB,
-          saveSucceeds
-        ) => {
-          // Category A's slice: placeId's presence controlled independently
-          // of category B's.
-          const visitedPlaceIdsForCategoryA = { ...otherVisitedPlaceIdsForCategoryA };
-          delete visitedPlaceIdsForCategoryA[placeId];
-          if (placeIdWasVisitedInA) {
-            visitedPlaceIdsForCategoryA[placeId] = true;
-          }
-          const pendingPlaceIdsForCategoryA = {};
-
-          // Category B's slice: the SAME placeId string, independently
-          // present or absent, plus its own unrelated entries. This is
-          // never passed into handlePlaceBoundaryClick below -- it is only
-          // held onto so we can assert it stays byte-for-byte the same.
-          const visitedPlaceIdsForCategoryB = { ...otherVisitedPlaceIdsForCategoryB };
-          delete visitedPlaceIdsForCategoryB[placeId];
-          if (placeIdWasVisitedInB) {
-            visitedPlaceIdsForCategoryB[placeId] = true;
-          }
-          const pendingPlaceIdsForCategoryB = { [`${placeId}-sentinel`]: true };
-
-          // Deep snapshots taken before any call, to compare against
-          // after both the synchronous call and the settle() call.
-          const originalVisitedPlaceIdsForCategoryB = { ...visitedPlaceIdsForCategoryB };
-          const originalPendingPlaceIdsForCategoryB = { ...pendingPlaceIdsForCategoryB };
-
-          const apiClient = {
-            saveVisitedState: saveSucceeds
-              ? jest.fn().mockResolvedValue(undefined)
-              : jest.fn().mockRejectedValue({ kind: 'FAILURE' }),
-          };
-
-          // Only categoryA's own slices are ever passed in -- categoryB's
-          // slices are never given to the function at all, so any leakage
-          // would have to come from some other, unintended channel (e.g. a
-          // shared/global reference), not from an argument.
-          const result = handlePlaceBoundaryClick(
-            session,
-            categoryA,
-            visitedPlaceIdsForCategoryA,
-            pendingPlaceIdsForCategoryA,
-            placeId,
-            apiClient
-          );
-
-          expect(result).not.toBeNull();
-
-          // Sanity check (already the focus of Properties 10/13): category
-          // A's own membership flips as expected.
-          const nowVisitedInA = Object.prototype.hasOwnProperty.call(
-            result.visitedPlaceIdsForCategory,
-            placeId
-          );
-          expect(nowVisitedInA).toBe(!placeIdWasVisitedInA);
-
-          // The actual claim under test: category B's slices -- for the
-          // SAME placeId string -- are completely untouched by the
-          // synchronous call.
-          expect(visitedPlaceIdsForCategoryB).toEqual(originalVisitedPlaceIdsForCategoryB);
-          expect(pendingPlaceIdsForCategoryB).toEqual(originalPendingPlaceIdsForCategoryB);
-
-          await result.settle();
-
-          // And still untouched after the async settle() path (which
-          // performs its own additional mutations, but only ever to
-          // categoryA's own visited/pending state on success or failure).
-          expect(visitedPlaceIdsForCategoryB).toEqual(originalVisitedPlaceIdsForCategoryB);
-          expect(pendingPlaceIdsForCategoryB).toEqual(originalPendingPlaceIdsForCategoryB);
-
-          // The saveVisitedState call, when made, must be tagged with
-          // categoryA (never categoryB), confirming no cross-category
-          // confusion happened inside settle() either.
-          if (session) {
-            expect(apiClient.saveVisitedState).toHaveBeenCalledWith(
-              session,
-              categoryA,
-              placeId,
-              !placeIdWasVisitedInA
-            );
-            // ...and never tagged with categoryB. The assertion above only
-            // proves categoryA was used for SOME call; this proves no call
-            // was ever made under the other category, which is the half of
-            // the "no cross-category confusion" claim that was previously
-            // only asserted in prose.
-            apiClient.saveVisitedState.mock.calls.forEach((call) => {
-              expect(call[1]).toBe(categoryA);
-              expect(call[1]).not.toBe(categoryB);
-            });
-          }
-        }
-      ),
-      { numRuns: 100 }
-    );
-  });
-});

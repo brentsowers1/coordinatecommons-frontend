@@ -42,11 +42,11 @@ describe('partitionPlaceBoundariesByVisited', () => {
 
   test('sorts the visited list alphabetically by name', () => {
     const placeBoundaries = [
-      { placeId: 'CA', name: 'California' },
-      { placeId: 'AL', name: 'Alabama' },
-      { placeId: 'NY', name: 'New York' },
+      { placeId: 'B', name: 'California' },
+      { placeId: 'C', name: 'Alabama' },
+      { placeId: 'A', name: 'New York' },
     ];
-    const visitedPlaceIds = { CA: true, AL: true, NY: true };
+    const visitedPlaceIds = { A: true, B: true, C: true };
 
     const { visited } = partitionPlaceBoundariesByVisited(placeBoundaries, visitedPlaceIds);
 
@@ -55,9 +55,9 @@ describe('partitionPlaceBoundariesByVisited', () => {
 
   test('sorts the not-visited list alphabetically by name', () => {
     const placeBoundaries = [
-      { placeId: 'CA', name: 'California' },
-      { placeId: 'AL', name: 'Alabama' },
-      { placeId: 'NY', name: 'New York' },
+      { placeId: 'B', name: 'California' },
+      { placeId: 'C', name: 'Alabama' },
+      { placeId: 'A', name: 'New York' },
     ];
 
     const { notVisited } = partitionPlaceBoundariesByVisited(placeBoundaries, {});

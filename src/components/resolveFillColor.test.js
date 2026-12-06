@@ -7,10 +7,6 @@ import {
 } from './resolveFillColor';
 
 describe('resolveFillColor', () => {
-  test('VISITED_FILL_COLOR and NOT_VISITED_FILL_COLOR are distinct', () => {
-    expect(VISITED_FILL_COLOR).not.toBe(NOT_VISITED_FILL_COLOR);
-  });
-
   // Feature: state-visit-tracker, Property 14: Fill color is exactly one of two fixed, distinct colors, determined solely by membership in the current category's slice
   test('property: returns VISITED_FILL_COLOR iff placeId is an own key of visitedPlaceIds (a single category\'s slice), otherwise NOT_VISITED_FILL_COLOR', () => {
     fc.assert(

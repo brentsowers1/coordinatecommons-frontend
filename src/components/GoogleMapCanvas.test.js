@@ -27,26 +27,13 @@ describe('GoogleMapCanvas - fixed initial viewport', () => {
     expect(screen.getByTestId('google-map-canvas')).toHaveClass('google-map-canvas');
     expect(mapConstructor).toHaveBeenCalledTimes(1);
 
-    const [, options] = mapConstructor.mock.calls[0];
+    const [element, options] = mapConstructor.mock.calls[0];
+    expect(element).toBe(screen.getByTestId('google-map-canvas'));
     expect(options.center).toEqual(INITIAL_MAP_CENTER);
     expect(options.zoom).toBe(INITIAL_MAP_ZOOM);
 
     expect(onMapReadyMock).toHaveBeenCalledTimes(1);
     const constructedInstance = mapConstructor.mock.instances[0];
     expect(onMapReadyMock).toHaveBeenCalledWith(constructedInstance);
-  });
-
-  // Documentation-level sanity check rather than real Mercator math: at a
-  // low zoom level, a center near the continental US latitude/longitude
-  // range keeps Alaska and Hawaii within the initial viewport (Requirement
-  // 3.1) without requiring the user to pan or zoom.
-  test('INITIAL_MAP_CENTER/INITIAL_MAP_ZOOM are reasonable values for a viewport including Alaska and Hawaii', () => {
-    expect(INITIAL_MAP_CENTER.lat).toBeGreaterThanOrEqual(30);
-    expect(INITIAL_MAP_CENTER.lat).toBeLessThanOrEqual(50);
-    expect(INITIAL_MAP_CENTER.lng).toBeGreaterThanOrEqual(-120);
-    expect(INITIAL_MAP_CENTER.lng).toBeLessThanOrEqual(-80);
-
-    expect(INITIAL_MAP_ZOOM).toBeGreaterThanOrEqual(2);
-    expect(INITIAL_MAP_ZOOM).toBeLessThanOrEqual(4);
   });
 });

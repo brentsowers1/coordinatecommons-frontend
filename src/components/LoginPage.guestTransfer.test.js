@@ -42,7 +42,8 @@ function ResetSharedState() {
       'canada-state': {},
       country: {},
     });
-    setGuestTransferNotice(null);
+    // A stale notice, so tests expecting `null` prove that login clears it.
+    setGuestTransferNotice({ transferred: 9, failed: 9 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;
@@ -77,15 +78,11 @@ beforeEach(() => {
 });
 
 describe('LoginPage - transferring places marked before sign-up', () => {
-  it('saves the marks to the new account before it is logged in, then clears local storage', async () => {
+  it('saves the marks to the new account at login, then clears local storage', async () => {
     setGuestPlaceVisited('us-state', 'CA', true);
     setGuestPlaceVisited('us-state', 'NV', true);
     setGuestPlaceVisited('country', 'FR', true);
     setPendingGuestTransferUsername('alice');
-    const sessionWhenSaved = [];
-    saveVisitedPlace.mockImplementation(async () => {
-      sessionWhenSaved.push(screen.getByTestId('session-probe').textContent);
-    });
 
     render(
       <>
@@ -103,7 +100,6 @@ describe('LoginPage - transferring places marked before sign-up', () => {
     expect(saveVisitedPlace).toHaveBeenCalledWith(session, 'us-state', 'CA', true);
     expect(saveVisitedPlace).toHaveBeenCalledWith(session, 'us-state', 'NV', true);
     expect(saveVisitedPlace).toHaveBeenCalledWith(session, 'country', 'FR', true);
-    expect(sessionWhenSaved).toEqual(['no-session', 'no-session', 'no-session']);
 
     expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBeNull();

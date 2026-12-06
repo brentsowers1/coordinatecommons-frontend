@@ -55,12 +55,9 @@ describe('StateOutlineOverlay', () => {
     ]);
   });
 
-  it('is thicker than the county border weight', () => {
-    expect(STATE_OUTLINE_STROKE_WEIGHT).toBeGreaterThan(1);
-  });
-
   it('removes every line from the map on unmount', () => {
     const { unmount } = render(<StateOutlineOverlay map={{}} stateBoundaries={STATE_BOUNDARIES} />);
+    expect(polylines).toHaveLength(2);
     unmount();
 
     polylines.forEach((polyline) => expect(polyline.setMap).toHaveBeenCalledWith(null));

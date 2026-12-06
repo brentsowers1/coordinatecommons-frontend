@@ -1,70 +1,16 @@
-// Integration test (task 33, optional): rapid category switching with
-// out-of-order mocked resolution of the boundary-data fetch (Requirement
-// 14.7).
+// Integration test: rapid category switching with out-of-order resolution of
+// the boundary-data fetch (Requirement 14.7), driven through the real AuthGate
+// tree. Switching is done the way a user would: a popstate to the direct
+// /canadian-provinces URL (that category has no nav link), then a click on the
+// Countries nav link before the Canadian provinces fetch has resolved.
 //
-// This is an END-TO-END integration test through the REAL component tree
-// (AuthGate -> TopNav/MyPlacesControl -> MapPage -> MapView ->
-// StateBoundaryOverlay/PlaceInfoPanel/PlaceVisitStatusLists), driven by
-// REAL clicks through MyPlacesControl's own rendered UI, NOT by calling
-// useSelectedPlaceCategory's setter directly. That direct-setter approach
-// is exactly what MapView.test.js's Property 27 test (task 29.4) and
-// useVisitedPlacesLoader.test.js's/placeBoundaries.test.js's Property 30
-// tests (task 26.5) already use to cover the underlying stale-discard
-// mechanism thoroughly at the hook/component level. This test's only
-// marginal purpose is proving the SAME guarantee holds when driven through
-// the fully-wired real app and its real UI.
-//
-// Scenario design decisions (see task prompt for the full reasoning this
-// summarizes):
-//   - AUTHENTICATED scenario. Category switching is exposed through the
-//     authenticated TopNav, while the test's focus remains boundary-data
-//     stale-discard behavior. The mocked /visit responses are empty because
-//     visited-place loading is outside this scenario's scope.
-//   - Only the 'canada-state' boundary fetch is deferred/controllable in
-//     this test; 'us-state' (the initial category, whose fetch happens on
-//     first render) is allowed to resolve immediately via the fixture
-//     fetch mock below, since Requirement 14.7 is about a request going
-//     stale, and 'us-state' is never switched AWAY from before its own
-//     fetch would have settled in this scenario -- it's simply the
-//     starting point. 'country' (the finally-selected category) also gets
-//     its own deferred/controllable promise, resolved LAST, to prove the
-//     finally-selected category's own load still completes and renders
-//     normally despite the earlier out-of-order resolution.
-//
-// Sequence exercised:
-//   1. Render <AuthGate /> (real top-level tree) plus a probe reading the
-//      FULL useVisitedPlaceIdsByCategory() object (all 3 categories).
-//   2. Get the map script to 'ready' (fake Maps API + script onload,
-//      matching LoginThenLoadVisitedStates.integration.test.js's pattern).
-//   3. us-state's boundary fetch resolves immediately (not deferred) --
-//      MapView reaches its ready/rendered state for the default category.
-//   4. Click through the real MyPlacesControl UI: open the dropdown, click
-//      the 'canada-state' option. Its boundary fetch is deferred (never
-//      resolves yet).
-//   5. Immediately click through the UI again: open the dropdown, click
-//      the 'country' option -- BEFORE canada-state's fetch has resolved.
-//      country's own boundary fetch is ALSO deferred.
-//   6. Resolve canada-state's deferred fetch late (out of order). Assert
-//      its result is discarded: canada-state's slice of
-//      useVisitedPlaceIdsByCategory is untouched (still {}), and nothing
-//      belonging to canada-state (e.g. "Ontario") ever appears on the
-//      page.
-//   7. Resolve country's own deferred fetch. Assert the map/UI now
-//      correctly shows country's regions (e.g. "Canada" -- one of the
-//      country fixture's own region names, deliberately distinct from
-//      "Canadian Provinces"/canada-state's own fixture names like
-//      "Ontario") via PlaceVisitStatusLists, proving the finally-selected
-//      category's own load still completes and renders normally.
-//   8. Sanity-check us-state's slice was never touched by any of this.
-//
-// Fixtures/patterns (fake Maps API constructors, script-tag onload
-// triggering, shared-state reset harness, fetch mocking by URL substring)
-// are adapted from LoginThenLoadVisitedStates.integration.test.js and
-// GuestLocalMarksPersistence.integration.test.js. The per-category asset
-// URL substrings ('stateBoundaries' / 'canadaProvinceBoundaries' /
-// 'countryBoundaries') match the ones MapView.test.js's own Property 27
-// test (task 29.4) already relies on, since they come straight from
-// placeBoundaries.js's real asset paths.
+// Only the canada-state and country boundary fetches are deferred. Resolving
+// canada-state's late must be discarded (no "Ontario" on the page), and
+// country's own load must still complete and render ("Canada"). The hook- and
+// component-level mechanism is covered by MapView.test.js (Property 27) and
+// placeBoundaries.test.js (Property 30); this test only checks the fully wired
+// app. The /visit responses are empty because visited-place loading is outside
+// this scenario.
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
@@ -78,6 +24,7 @@ import {
   useSelectedPlaceCategory,
   useToastError,
 } from '../state/sharedState';
+import { emptyVisitedPlaceIds } from '../state/guestVisitedPlacesStorage';
 
 // One small, distinct fixture per category, so each category's own region
 // name(s) are unambiguous on the page.
@@ -156,8 +103,8 @@ function resetSharedState() {
     const [, setToastError] = useToastError();
     React.useEffect(() => {
       setSession(null);
-      setVisitedPlaceIdsByCategory({ 'us-state': {}, 'canada-state': {}, country: {} });
-      setPendingPlaceIds({ 'us-state': {}, 'canada-state': {}, country: {} });
+      setVisitedPlaceIdsByCategory(emptyVisitedPlaceIds());
+      setPendingPlaceIds(emptyVisitedPlaceIds());
       setSelectedPlaceCategory('us-state');
       setToastError(null);
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,17 +127,6 @@ function setAuthenticatedSession() {
 
   const { unmount } = render(<SessionSetter />);
   unmount();
-}
-
-// Probe reading the FULL useVisitedPlaceIdsByCategory() object (all 3
-// categories), so the test can assert on any of them, not just one slice.
-function VisitedPlaceIdsByCategoryProbe() {
-  const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-  return (
-    <div data-testid="visited-place-ids-by-category-probe">
-      {JSON.stringify(visitedPlaceIdsByCategory)}
-    </div>
-  );
 }
 
 function setUpFakeGoogleMaps() {
@@ -287,12 +223,7 @@ describe('Rapid category switching with out-of-order mocked resolution (integrat
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(US_STATE_FIXTURE) });
       });
 
-      render(
-        <>
-          <AuthGate />
-          <VisitedPlaceIdsByCategoryProbe />
-        </>
-      );
+      render(<AuthGate />);
 
       // Get the map script to 'ready' for the authenticated map view.
       const scriptTag = getMapScriptTag();
@@ -343,16 +274,6 @@ describe('Rapid category switching with out-of-order mocked resolution (integrat
       // mistaken for it.
       expect(screen.getByTestId('map-view-loading')).toBeInTheDocument();
 
-      // canada-state's slice of the shared store must remain untouched
-      // (still {}) -- the discarded fetch never wrote to it. (Boundary
-      // data itself isn't written to this store at all -- only
-      // visited-place ids are -- but the deeper assertion below confirms
-      // canada-state's boundary data never became "current" either.)
-      let probeState = JSON.parse(
-        screen.getByTestId('visited-place-ids-by-category-probe').textContent
-      );
-      expect(probeState['canada-state']).toEqual({});
-
       // Ontario (canada-state's fixture region) must never appear on the
       // page as a result of the stale resolution.
       expect(screen.queryByText('Ontario')).not.toBeInTheDocument();
@@ -374,13 +295,6 @@ describe('Rapid category switching with out-of-order mocked resolution (integrat
       await waitFor(() => expect(screen.getByText('Canada')).toBeInTheDocument());
       expect(screen.queryByText('Ontario')).not.toBeInTheDocument();
       expect(screen.queryByText('California')).not.toBeInTheDocument();
-
-      // Step 8: us-state's original slice was never touched by any of
-      // this (it was never marked visited by anything in this scenario,
-      // so it should still be exactly {}).
-      probeState = JSON.parse(screen.getByTestId('visited-place-ids-by-category-probe').textContent);
-      expect(probeState['us-state']).toEqual({});
-      expect(probeState['canada-state']).toEqual({});
     },
     15000
   );

@@ -2,13 +2,16 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 import { TopNav } from './TopNav';
-import { setGuestPlaceVisited } from '../state/guestVisitedPlacesStorage';
+import { signOutCurrentUser } from '../services/authenticationService';
+import { emptyVisitedPlaceIds, setGuestPlaceVisited } from '../state/guestVisitedPlacesStorage';
 import {
   useSession,
   useVisitedPlaceIdsByCategory,
   usePendingPlaceIds,
   useSignOutReason,
 } from '../state/sharedState';
+
+jest.mock('../services/authenticationService', () => ({ signOutCurrentUser: jest.fn() }));
 
 function Setter({ session, visitedStateIds = {}, signOutReason = null }) {
   const [, setSession] = useSession();
@@ -18,18 +21,8 @@ function Setter({ session, visitedStateIds = {}, signOutReason = null }) {
 
   React.useEffect(() => {
     setSession(session);
-    setVisitedPlaceIdsByCategory({
-      'us-state': visitedStateIds,
-      'us-county': {},
-      'canada-state': {},
-      country: {},
-    });
-    setPendingPlaceIds({
-      'us-state': {},
-      'us-county': {},
-      'canada-state': {},
-      country: {},
-    });
+    setVisitedPlaceIdsByCategory({ ...emptyVisitedPlaceIds(), 'us-state': visitedStateIds });
+    setPendingPlaceIds(emptyVisitedPlaceIds());
     setSignOutReason(signOutReason);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -64,6 +57,11 @@ function SignOutReasonProbe() {
   const [signOutReason] = useSignOutReason();
   return <div data-testid="sign-out-reason-probe">{JSON.stringify(signOutReason)}</div>;
 }
+
+afterEach(() => {
+  window.localStorage.clear();
+  jest.clearAllMocks();
+});
 
 describe('TopNav', () => {
   it('renders Coordinate Commons as a non-clickable wordmark and calls the My Page navigation callback', () => {
@@ -132,7 +130,8 @@ describe('TopNav', () => {
       />
     );
 
-    fireEvent.click(screen.getByTestId('nav-country-link'));
+    // fireEvent returns false when preventDefault() was called.
+    expect(fireEvent.click(screen.getByTestId('nav-country-link'))).toBe(false);
 
     expect(onNavigateToPlaceCategory).toHaveBeenCalledWith('country');
   });
@@ -164,13 +163,13 @@ describe('TopNav', () => {
 
     fireEvent.click(screen.getByTestId('nav-logout-link'));
 
+    expect(signOutCurrentUser).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('session-probe').textContent).toBe('null');
     expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe('{}');
     expect(screen.getByTestId('sign-out-reason-probe').textContent).toBe(JSON.stringify('LOGOUT'));
   });
 
   it('shows the visitor\'s locally saved marks again after logging out', () => {
-    window.localStorage.clear();
     setGuestPlaceVisited('us-state', 'NV', true);
     setUpSharedState({
       session: { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 },
@@ -188,6 +187,5 @@ describe('TopNav', () => {
     expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe(
       JSON.stringify({ NV: true })
     );
-    window.localStorage.clear();
   });
 });

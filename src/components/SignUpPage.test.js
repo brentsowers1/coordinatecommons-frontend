@@ -16,8 +16,8 @@
 //   - each error-message mapping for confirmSignUp() rejections:
 //     INVALID_CODE, TIMEOUT_OR_UNREACHABLE (Requirement 12.6's failure
 //     criteria)
-//   - onSignUpComplete is called only after successful confirmation, and
-//     never touches useSession (Requirement 12.7)
+//   - onSignUpComplete is called only after successful confirmation
+//     (Requirement 12.7; AuthGate.test.js checks that no session is set)
 
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
@@ -63,6 +63,8 @@ beforeEach(() => {
   confirmSignUp.mockReset();
 });
 
+afterEach(() => window.localStorage.clear());
+
 describe('SignUpPage - basic rendering', () => {
   it('renders the sign-up fields and a submit control', () => {
     render(<SignUpPage onSignUpComplete={jest.fn()} />);
@@ -87,6 +89,7 @@ describe('SignUpPage - two-step transition (Requirement 12.5, 12.6, 12.7)', () =
 
     await signUpSuccessfully();
 
+    expect(signUp).toHaveBeenCalledWith('alice', 'alice@example.com', 'correct-password', '');
     expect(screen.getByLabelText(/confirmation code/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/^username/i)).not.toBeInTheDocument();
   });
@@ -102,7 +105,7 @@ describe('SignUpPage - two-step transition (Requirement 12.5, 12.6, 12.7)', () =
     expect(instructions).toHaveTextContent(/spam|junk/i);
   });
 
-  it('calls onSignUpComplete with a success message after a successful confirmSignUp(), without ever creating a Session', async () => {
+  it('calls onSignUpComplete with a success message after a successful confirmSignUp()', async () => {
     confirmSignUp.mockResolvedValue(true);
     const onSignUpComplete = jest.fn();
     render(<SignUpPage onSignUpComplete={onSignUpComplete} />);
@@ -120,7 +123,6 @@ describe('SignUpPage - two-step transition (Requirement 12.5, 12.6, 12.7)', () =
   });
 
   it('remembers the new account so places marked before sign-up move into it at its first login', async () => {
-    window.localStorage.clear();
     confirmSignUp.mockResolvedValue(true);
     render(<SignUpPage onSignUpComplete={jest.fn()} />);
 
@@ -133,11 +135,9 @@ describe('SignUpPage - two-step transition (Requirement 12.5, 12.6, 12.7)', () =
     fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
 
     await waitFor(() => expect(getPendingGuestTransferUsername()).toBe('alice'));
-    window.localStorage.clear();
   });
 
   it('does not remember the account when the confirmation code is rejected', async () => {
-    window.localStorage.clear();
     confirmSignUp.mockRejectedValue({ kind: 'INVALID_CODE' });
     render(<SignUpPage onSignUpComplete={jest.fn()} />);
 

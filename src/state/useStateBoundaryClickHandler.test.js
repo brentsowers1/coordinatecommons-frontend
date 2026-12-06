@@ -10,7 +10,11 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act, renderHook } from '@testing-library/react';
 
 import { useStateBoundaryClickHandler } from './useStateBoundaryClickHandler';
-import { useVisitedPlacesLoader, updateVisitedPlacesCache } from './useVisitedPlacesLoader';
+import {
+  useVisitedPlacesLoader,
+  updateVisitedPlacesCache,
+  clearVisitedPlacesCache,
+} from './useVisitedPlacesLoader';
 import {
   useSession,
   useSelectedPlaceCategory,
@@ -19,7 +23,7 @@ import {
   useToastError,
   useLocalSaveNotice,
 } from './sharedState';
-import { loadGuestVisitedPlaceIds } from './guestVisitedPlacesStorage';
+import { emptyVisitedPlaceIds, loadGuestVisitedPlaceIds } from './guestVisitedPlacesStorage';
 
 jest.mock('./useVisitedPlacesLoader', () => {
   const actual = jest.requireActual('./useVisitedPlacesLoader');
@@ -64,8 +68,8 @@ function resetSharedState() {
       setLocalSaveNotice(null);
       setSession(null);
       setSelectedPlaceCategory('us-state');
-      setVisitedPlaceIdsByCategory({ 'us-state': {}, 'canada-state': {}, country: {} });
-      setPendingPlaceIds({ 'us-state': {}, 'canada-state': {}, country: {} });
+      setVisitedPlaceIdsByCategory(emptyVisitedPlaceIds());
+      setPendingPlaceIds(emptyVisitedPlaceIds());
       setToastError(null);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -75,9 +79,21 @@ function resetSharedState() {
   unmount();
 }
 
+// Waits for the click's save request to settle, so no state update lands after the test ends.
+function pendingCleared() {
+  return waitFor(() => expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({})));
+}
+
 beforeEach(() => {
+  window.localStorage.clear();
+  clearVisitedPlacesCache();
   resetSharedState();
   updateVisitedPlacesCache.mockClear();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  global.fetch = undefined;
 });
 
 describe('useStateBoundaryClickHandler', () => {
@@ -92,9 +108,7 @@ describe('useStateBoundaryClickHandler', () => {
     expect(screen.getByTestId('visited').textContent).toBe(JSON.stringify({ CA: true }));
     expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({ CA: true }));
 
-    await waitFor(() =>
-      expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}))
-    );
+    await pendingCleared();
 
     expect(screen.getByTestId('visited').textContent).toBe(JSON.stringify({ CA: true }));
     expect(screen.getByTestId('toastError').textContent).toBe(JSON.stringify(null));
@@ -122,7 +136,7 @@ describe('useStateBoundaryClickHandler', () => {
     );
 
     expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}));
-    expect(screen.getByTestId('toastError').textContent).not.toBe(JSON.stringify(null));
+    expect(screen.getByTestId('toastError').textContent).toBe(JSON.stringify({ kind: 'FAILURE' }));
   });
 
   it('toggles locally and never calls the API when unauthenticated', async () => {
@@ -133,9 +147,7 @@ describe('useStateBoundaryClickHandler', () => {
 
     expect(screen.getByTestId('visited').textContent).toBe(JSON.stringify({ CA: true }));
 
-    await waitFor(() =>
-      expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}))
-    );
+    await pendingCleared();
 
     expect(apiClient.saveVisitedState).not.toHaveBeenCalled();
     expect(updateVisitedPlacesCache).not.toHaveBeenCalled();
@@ -143,16 +155,12 @@ describe('useStateBoundaryClickHandler', () => {
   });
 
   describe('remembering a signed-out visitor\'s marks in this browser', () => {
-    beforeEach(() => {
-      window.localStorage.clear();
-    });
-
     function NoticeProbe() {
       const [notice] = useLocalSaveNotice();
       return <span data-testid="notice">{JSON.stringify(notice)}</span>;
     }
 
-    it('stores the mark in local storage and announces it as saved locally', () => {
+    it('stores the mark in local storage and announces it as saved locally', async () => {
       const apiClient = { saveVisitedState: jest.fn() };
       render(
         <>
@@ -162,6 +170,7 @@ describe('useStateBoundaryClickHandler', () => {
       );
 
       fireEvent.click(screen.getByText('click CA'));
+      await pendingCleared();
 
       expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ CA: true });
       expect(screen.getByTestId('notice').textContent).toBe(
@@ -173,15 +182,14 @@ describe('useStateBoundaryClickHandler', () => {
       render(<Harness apiClient={{ saveVisitedState: jest.fn() }} />);
 
       fireEvent.click(screen.getByText('click CA'));
-      await waitFor(() =>
-        expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}))
-      );
+      await pendingCleared();
       fireEvent.click(screen.getByText('click CA'));
+      await pendingCleared();
 
       expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({});
     });
 
-    it('does not announce a local save when storage cannot be written', () => {
+    it('does not announce a local save when storage cannot be written', async () => {
       jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
         throw new Error('blocked');
       });
@@ -193,9 +201,9 @@ describe('useStateBoundaryClickHandler', () => {
       );
 
       fireEvent.click(screen.getByText('click CA'));
+      await pendingCleared();
 
       expect(screen.getByTestId('notice').textContent).toBe('null');
-      jest.restoreAllMocks();
     });
 
     it('does not store a signed-in user\'s marks locally', async () => {
@@ -209,9 +217,7 @@ describe('useStateBoundaryClickHandler', () => {
 
       fireEvent.click(screen.getByText('sign in'));
       fireEvent.click(screen.getByText('click CA'));
-      await waitFor(() =>
-        expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}))
-      );
+      await pendingCleared();
 
       expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({});
       expect(screen.getByTestId('notice').textContent).toBe('null');
@@ -242,9 +248,7 @@ describe('useStateBoundaryClickHandler', () => {
       await Promise.resolve();
     });
 
-    await waitFor(() =>
-      expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}))
-    );
+    await pendingCleared();
   });
 
   // Bugfix regression test (Requirement 15.2): this hook must read the
@@ -274,9 +278,7 @@ describe('useStateBoundaryClickHandler', () => {
     expect(screen.getByTestId('visited').textContent).toBe(JSON.stringify({ CA: true }));
     expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({ CA: true }));
 
-    await waitFor(() =>
-      expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}))
-    );
+    await pendingCleared();
 
     expect(screen.getByTestId('visited').textContent).toBe(JSON.stringify({ CA: true }));
     expect(apiClient.saveVisitedState).toHaveBeenCalledWith(
@@ -330,9 +332,7 @@ describe('useStateBoundaryClickHandler', () => {
     fireEvent.click(screen.getByText('click CA'));
     expect(updateVisitedPlacesCache).not.toHaveBeenCalled();
 
-    await waitFor(() =>
-      expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}))
-    );
+    await pendingCleared();
 
     expect(updateVisitedPlacesCache).toHaveBeenCalledTimes(1);
     expect(updateVisitedPlacesCache).toHaveBeenCalledWith('canada-state', { CA: true });
@@ -364,13 +364,13 @@ describe('useStateBoundaryClickHandler', () => {
       const loader = renderHook(() =>
         useVisitedPlacesLoader(
           { username: 'alice', accessToken: 'tok', expiresAt: Date.now() + 100000 },
-          'canada-state-e2e-cache-bug'
+          'canada-state'
         )
       );
 
       // Manually seed the cache the way a real load would (avoids needing
       // to mock the API client for this loader too).
-      updateVisitedPlacesCache('canada-state-e2e-cache-bug', {});
+      updateVisitedPlacesCache('canada-state', {});
       loader.unmount();
 
       const apiClient = { saveVisitedState: jest.fn().mockResolvedValue(undefined) };
@@ -378,20 +378,18 @@ describe('useStateBoundaryClickHandler', () => {
       function CategorySetter() {
         const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
         React.useEffect(() => {
-          setSelectedPlaceCategory('canada-state-e2e-cache-bug');
+          setSelectedPlaceCategory('canada-state');
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }, []);
         return null;
       }
       render(<CategorySetter />);
-      render(<Harness apiClient={apiClient} category="canada-state-e2e-cache-bug" />);
+      render(<Harness apiClient={apiClient} category="canada-state" />);
 
       fireEvent.click(screen.getByText('sign in'));
       fireEvent.click(screen.getByText('click CA'));
 
-      await waitFor(() =>
-        expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}))
-      );
+      await pendingCleared();
       expect(screen.getByTestId('visited').textContent).toBe(JSON.stringify({ CA: true }));
 
       // Simulate switching away to a different category and back: remount
@@ -402,7 +400,7 @@ describe('useStateBoundaryClickHandler', () => {
       const reMount = renderHook(() =>
         useVisitedPlacesLoader(
           { username: 'alice', accessToken: 'tok', expiresAt: Date.now() + 100000 },
-          'canada-state-e2e-cache-bug'
+          'canada-state'
         )
       );
 
@@ -415,7 +413,6 @@ describe('useStateBoundaryClickHandler', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
 
       reMount.unmount();
-      global.fetch = undefined;
     }
   );
 });
