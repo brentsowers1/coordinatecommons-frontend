@@ -46,6 +46,18 @@
   text-underline-offset: 0.2em;
 }
 
+/* Keep a long table's column headings visible while its rows scroll. The
+ * opaque background stops rows from showing through the pinned heading, and
+ * the box-shadow stands in for the bottom border, which does not travel with
+ * a sticky cell in collapsed-border tables. */
+.sticky-header-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: var(--pico-background-color);
+  box-shadow: inset 0 calc(var(--pico-border-width) * -1) 0 var(--pico-table-border-color);
+}
+
 .google-map-canvas {
   width: 100%;
   height: 100%;

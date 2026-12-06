@@ -121,7 +121,7 @@ function CountyStateBreakdown({ visitedCountyIds, status }) {
   const rows = computeCountyStateBreakdown(visitedCountyIds);
 
   return (
-    <table data-testid="my-page-county-states">
+    <table className="sticky-header-table" data-testid="my-page-county-states">
       <caption>US counties visited by state</caption>
       <thead>
         <tr>
