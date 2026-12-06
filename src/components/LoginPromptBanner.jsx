@@ -24,7 +24,7 @@
 //   - signOutReason === 'LOGOUT', or anything else (null, a guest who was
 //     never signed in at all, or an unrecognized value): a neutral message
 //     with no implication of an interruption. Copy: "Log in, or sign up
-//     for an account, to save your visited states, provinces, and countries!"
+//     for an account, to save your visited states, counties, provinces, and countries!"
 //     -- where "Log in" and "sign up for an account" are LINKS to the
 //     Login_Page and the Sign_Up_Page respectively (Requirement 9.2). This
 //     covers both a deliberate logout and "never logged in" identically, since neither
@@ -51,7 +51,7 @@ const SESSION_ENDED_MESSAGE = 'Your session ended. Sign in to save your visited 
 
 /**
  * The neutral (non-session-ended) message: "Log in, or sign up for an
- * account, to save your visited states, provinces, and countries!", with
+ * account, to save your visited states, counties, provinces, and countries!", with
  * the two phrases rendered as links to the Login_Page / Sign_Up_Page
  * (Requirement 9.2).
  *
@@ -86,7 +86,7 @@ function NeutralMessage({ onRequestLogin, onRequestSignUp }) {
       <a href="#" onClick={handleSignUpClick} data-testid="login-prompt-signup-link">
         sign up for an account
       </a>
-      , to save your visited states, provinces, and countries!
+      , to save your visited states, counties, provinces, and countries!
     </p>
   );
 }

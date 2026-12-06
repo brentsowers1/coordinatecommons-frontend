@@ -94,16 +94,16 @@
 // MapPage/LoginPage/SignUpPage themselves stay free of any navigation
 // concept beyond the callback props AuthGate hands them.
 //
-// TopNav: AuthGate renders `TopNav` only while a session exists. Signed-out
-// visitors use the login/sign-up links in LoginPromptBanner instead, so they
-// cannot select a place category from the header. The authenticated header
-// is wired to AuthGate's navigation callbacks; logout remains internal to
-// TopNav via `handleLogout()`.
+// TopNav: AuthGate renders `TopNav` for everyone, signed in or not, so guests
+// can pick Counties, States, and Countries from the header too. The header is
+// wired to AuthGate's navigation callbacks; TopNav shows Log in for guests
+// and Log out for a session, and logout remains internal to TopNav via
+// `handleLogout()`.
 //
 // Pico.css layout landmarks: AuthGate is effectively the whole page body
-// (App renders nothing else). Authenticated pages render a
-// `<header class="container">` around TopNav, and every page renders its
-// current content inside `<main class="container">`.
+// (App renders nothing else). Every page renders a
+// `<header class="container">` around TopNav and its current content inside
+// `<main class="container">`.
 //
 // `<header>` needs the explicit `container` class (matching `<main>`)
 // rather than relying on Pico's class-less semantic containers, because
@@ -179,7 +179,7 @@ export function AuthGate() {
       }
       root.style.removeProperty('--site-header-height');
     };
-  }, [session]);
+  }, []);
 
   React.useEffect(() => {
     function handlePopState() {
@@ -309,20 +309,18 @@ export function AuthGate() {
 
   return (
     <>
-      {session ? (
-        <header className="container site-header" ref={headerRef}>
-          <TopNav
-            onNavigateToMyPage={() => navigate({ page: 'mypage' })}
-            onNavigateToPlaceCategory={(placeCategory) =>
-              navigate({ page: 'map', placeCategory })
-            }
-            activePlaceCategory={
-              route.page === 'map' ? route.placeCategory || 'us-state' : null
-            }
-            onRequestLogin={() => navigate({ page: 'login' })}
-          />
-        </header>
-      ) : null}
+      <header className="container site-header" ref={headerRef}>
+        <TopNav
+          onNavigateToMyPage={() => navigate({ page: 'mypage' })}
+          onNavigateToPlaceCategory={(placeCategory) =>
+            navigate({ page: 'map', placeCategory })
+          }
+          activePlaceCategory={
+            route.page === 'map' ? route.placeCategory || 'us-state' : null
+          }
+          onRequestLogin={() => navigate({ page: 'login' })}
+        />
+      </header>
       <main className="container">{page}</main>
     </>
   );

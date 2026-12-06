@@ -191,7 +191,7 @@ describe('AuthGate', () => {
     expect(screen.getByTestId('mock-public-places-page')).toHaveTextContent(
       'alice:canada-state'
     );
-    expect(screen.queryByTestId('mock-top-nav')).not.toBeInTheDocument();
+    expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('mock-public-places-signup-link'));
     expect(screen.getByTestId('mock-signup-page')).toBeInTheDocument();
@@ -208,7 +208,7 @@ describe('AuthGate', () => {
     expect(screen.queryByTestId('mock-public-places-page')).not.toBeInTheDocument();
   });
 
-  it('hides the top header while signed out, then renders it after login', () => {
+  it('renders the top header for signed-out visitors and keeps it after login', () => {
     render(
       <>
         <AuthGate />
@@ -216,8 +216,8 @@ describe('AuthGate', () => {
       </>
     );
 
-    expect(screen.queryByTestId('mock-top-nav')).not.toBeInTheDocument();
-    expect(document.querySelector('header')).toBeNull();
+    expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
+    expect(document.querySelector('header')).not.toBeNull();
 
     act(() => {
       fireEvent.click(screen.getByTestId('set-session'));
@@ -225,6 +225,14 @@ describe('AuthGate', () => {
 
     expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
     expect(document.querySelector('header')).not.toBeNull();
+  });
+
+  it('lets a signed-out visitor pick a category from the top header', () => {
+    render(<AuthGate />);
+
+    fireEvent.click(screen.getByTestId('mock-country-link'));
+
+    expect(screen.getByTestId('mock-top-nav')).toHaveAttribute('data-active-category', 'country');
   });
 
   it('returns the map to US states when a user signs out after choosing another category', () => {
@@ -244,7 +252,7 @@ describe('AuthGate', () => {
     fireEvent.click(screen.getByTestId('clear-session'));
 
     expect(screen.getByTestId('selected-place-category')).toHaveTextContent('us-state');
-    expect(screen.queryByTestId('mock-top-nav')).not.toBeInTheDocument();
+    expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
   });
 
   it('renders LoginPage after the login-prompt link is used', () => {

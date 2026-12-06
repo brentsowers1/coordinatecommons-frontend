@@ -192,14 +192,15 @@ test.describe('My Page sharing, signed in', () => {
           expect((await visitsResponse.request().allHeaders()).authorization).toBeUndefined();
 
           // The page names the owner and the category, offers sign-in and
-          // sign-up, and has none of the signed-in chrome.
+          // sign-up, and shows the top menu with Log in rather than Log out.
           await expect(guestPage.getByTestId('public-places-page')).toBeVisible();
           await expect(guestPage.getByRole('heading', { level: 1 })).toHaveText(
             new RegExp(`^${escapeRegExp(username)}.s visited ${escapeRegExp(label)}$`)
           );
           await expect(guestPage.getByTestId('public-places-login-link')).toBeVisible();
           await expect(guestPage.getByTestId('public-places-signup-link')).toBeVisible();
-          await expect(guestPage.getByTestId('top-nav')).toHaveCount(0);
+          await expect(guestPage.getByTestId('top-nav')).toBeVisible();
+          await expect(guestPage.getByTestId('nav-login-link')).toBeVisible();
           await expect(guestPage.getByTestId('nav-logout-link')).toHaveCount(0);
           await expect(guestPage.getByTestId('login-prompt-banner')).toHaveCount(0);
           await expect(guestPage.getByTestId('visited-states-load-error')).not.toBeVisible();
