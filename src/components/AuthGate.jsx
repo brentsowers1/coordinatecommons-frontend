@@ -127,7 +127,12 @@
 // on the same centered container.
 
 import React from 'react';
-import { useSession, useSelectedPlaceCategory } from '../state/sharedState';
+import {
+  useSession,
+  useSelectedPlaceCategory,
+  useVisitedPlaceIdsByCategory,
+} from '../state/sharedState';
+import { emptyVisitedPlaceIds } from '../state/guestVisitedPlacesStorage';
 import { restoreSession } from '../services/authenticationService';
 import { parsePath, pathForRoute } from '../routing/routes';
 import { TopNav } from './TopNav';
@@ -143,6 +148,7 @@ export function AuthGate() {
   const sessionRef = React.useRef(session);
   sessionRef.current = session;
   const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
+  const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   const [route, setRoute] = React.useState(() => {
     const pathname = typeof window === 'undefined' ? '/' : window.location.pathname;
     return parsePath(pathname);
@@ -202,6 +208,9 @@ export function AuthGate() {
           // Mark this as restoration rather than a fresh login so a direct
           // reload of /mypage or an editor URL keeps that requested route.
           previousSessionRef.current = restoredSession;
+          // The store starts with this browser's guest marks. They must not
+          // carry into the restored session, as at login (see LoginPage).
+          setVisitedPlaceIdsByCategory(emptyVisitedPlaceIds());
           setSession(restoredSession);
         }
       })

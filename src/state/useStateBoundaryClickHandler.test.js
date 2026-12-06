@@ -17,7 +17,9 @@ import {
   useVisitedPlaceIdsByCategory,
   usePendingPlaceIds,
   useToastError,
+  useLocalSaveNotice,
 } from './sharedState';
+import { loadGuestVisitedPlaceIds } from './guestVisitedPlacesStorage';
 
 jest.mock('./useVisitedPlacesLoader', () => {
   const actual = jest.requireActual('./useVisitedPlacesLoader');
@@ -57,7 +59,9 @@ function resetSharedState() {
     const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
     const [, setPendingPlaceIds] = usePendingPlaceIds();
     const [, setToastError] = useToastError();
+    const [, setLocalSaveNotice] = useLocalSaveNotice();
     React.useEffect(() => {
+      setLocalSaveNotice(null);
       setSession(null);
       setSelectedPlaceCategory('us-state');
       setVisitedPlaceIdsByCategory({ 'us-state': {}, 'canada-state': {}, country: {} });
@@ -136,6 +140,82 @@ describe('useStateBoundaryClickHandler', () => {
     expect(apiClient.saveVisitedState).not.toHaveBeenCalled();
     expect(updateVisitedPlacesCache).not.toHaveBeenCalled();
     expect(screen.getByTestId('visited').textContent).toBe(JSON.stringify({ CA: true }));
+  });
+
+  describe('remembering a signed-out visitor\'s marks in this browser', () => {
+    beforeEach(() => {
+      window.localStorage.clear();
+    });
+
+    function NoticeProbe() {
+      const [notice] = useLocalSaveNotice();
+      return <span data-testid="notice">{JSON.stringify(notice)}</span>;
+    }
+
+    it('stores the mark in local storage and announces it as saved locally', () => {
+      const apiClient = { saveVisitedState: jest.fn() };
+      render(
+        <>
+          <Harness apiClient={apiClient} />
+          <NoticeProbe />
+        </>
+      );
+
+      fireEvent.click(screen.getByText('click CA'));
+
+      expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ CA: true });
+      expect(screen.getByTestId('notice').textContent).toBe(
+        JSON.stringify({ placeCategory: 'us-state', placeId: 'CA' })
+      );
+    });
+
+    it('removes the mark from local storage when the place is clicked again', async () => {
+      render(<Harness apiClient={{ saveVisitedState: jest.fn() }} />);
+
+      fireEvent.click(screen.getByText('click CA'));
+      await waitFor(() =>
+        expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}))
+      );
+      fireEvent.click(screen.getByText('click CA'));
+
+      expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({});
+    });
+
+    it('does not announce a local save when storage cannot be written', () => {
+      jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked');
+      });
+      render(
+        <>
+          <Harness apiClient={{ saveVisitedState: jest.fn() }} />
+          <NoticeProbe />
+        </>
+      );
+
+      fireEvent.click(screen.getByText('click CA'));
+
+      expect(screen.getByTestId('notice').textContent).toBe('null');
+      jest.restoreAllMocks();
+    });
+
+    it('does not store a signed-in user\'s marks locally', async () => {
+      const apiClient = { saveVisitedState: jest.fn().mockResolvedValue(undefined) };
+      render(
+        <>
+          <Harness apiClient={apiClient} />
+          <NoticeProbe />
+        </>
+      );
+
+      fireEvent.click(screen.getByText('sign in'));
+      fireEvent.click(screen.getByText('click CA'));
+      await waitFor(() =>
+        expect(screen.getByTestId('pending').textContent).toBe(JSON.stringify({}))
+      );
+
+      expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({});
+      expect(screen.getByTestId('notice').textContent).toBe('null');
+    });
   });
 
   it('ignores repeated clicks while a request for that stateId is pending', async () => {

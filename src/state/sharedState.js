@@ -1,5 +1,6 @@
 import React from 'react';
 import { makeSharedStateHook } from 'make-shared-state-hook';
+import { loadGuestVisitedPlaceIds } from './guestVisitedPlacesStorage';
 
 // Session: null when signed out, otherwise { username, accessToken, expiresAt }
 export const useSession = makeSharedStateHook(React, null);
@@ -17,12 +18,20 @@ export const useSelectedPlaceCategory = makeSharedStateHook(React, 'us-state');
 // shape -- every existing call site now reads/writes only the 'us-state'
 // slice so existing behavior is unchanged (task 21.1).
 // { [placeCategory]: { [placeId]: true } }
-export const useVisitedPlaceIdsByCategory = makeSharedStateHook(React, {
-  'us-state': {},
-  'us-county': {},
-  'canada-state': {},
-  country: {},
-});
+//
+// The initial value is the signed-out visitor's marks saved in this browser's
+// local storage (see guestVisitedPlacesStorage.js), so they are remembered on a
+// later visit. Signed-in sessions replace this value with the user's own
+// records, and the restored-session path in AuthGate discards it.
+export const useVisitedPlaceIdsByCategory = makeSharedStateHook(
+  React,
+  loadGuestVisitedPlaceIds()
+);
+
+// The place a signed-out visitor just marked or unmarked, shown briefly as
+// "Saved locally" in the info panel: null | { placeCategory, placeId }. A new
+// object is stored for every click so repeated clicks restart the display time.
+export const useLocalSaveNotice = makeSharedStateHook(React, null);
 
 // Hover/last-click info panel target: null | placeId (scoped implicitly to
 // whichever category is Selected_Place_Category at read time -- see

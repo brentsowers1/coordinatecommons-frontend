@@ -11,6 +11,7 @@ import {
 import { PLACE_CATEGORY_MAP_ROUTES } from '../routing/routes';
 import { handleLogout } from '../services/sessionHandlers';
 import { clearVisitedPlacesCache } from '../state/useVisitedPlacesLoader';
+import { loadGuestVisitedPlaceIds } from '../state/guestVisitedPlacesStorage';
 import { signOutCurrentUser } from '../services/authenticationService';
 
 /**
@@ -57,12 +58,9 @@ export function TopNav({
     const result = handleLogout();
     signOutCurrentUser();
     setSession(result.session);
-    setVisitedPlaceIdsByCategory({
-      'us-state': {},
-      'us-county': {},
-      'canada-state': {},
-      country: {},
-    });
+    // Show the visitor's own locally saved marks again, not the signed-in
+    // user's records.
+    setVisitedPlaceIdsByCategory(loadGuestVisitedPlaceIds());
     setPendingPlaceIds({
       'us-state': {},
       'us-county': {},

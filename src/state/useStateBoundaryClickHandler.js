@@ -50,7 +50,9 @@ import {
   useVisitedPlaceIdsByCategory,
   usePendingPlaceIds,
   useToastError,
+  useLocalSaveNotice,
 } from './sharedState';
+import { setGuestPlaceVisited } from './guestVisitedPlacesStorage';
 import { handlePlaceBoundaryClick } from '../components/handlePlaceBoundaryClick';
 import { saveVisitedPlace } from '../services/visitRecordApiClient';
 import { updateVisitedPlacesCache } from './useVisitedPlacesLoader';
@@ -80,6 +82,7 @@ export function useStateBoundaryClickHandler(apiClient = defaultApiClient) {
   const [visitedPlaceIdsByCategory, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   const [pendingPlaceIds, setPendingPlaceIds] = usePendingPlaceIds();
   const [, setToastError] = useToastError();
+  const [, setLocalSaveNotice] = useLocalSaveNotice();
 
   const visitedStateIds = visitedPlaceIdsByCategory[selectedPlaceCategory];
   const pendingStateIds = pendingPlaceIds[selectedPlaceCategory];
@@ -99,6 +102,21 @@ export function useStateBoundaryClickHandler(apiClient = defaultApiClient) {
       // complete no-op with null; apply nothing.
       if (result == null) {
         return;
+      }
+
+      // A signed-out visitor's change cannot fail and is never sent to the
+      // API, so remember it in this browser right away and tell the visitor
+      // it was saved locally. Nothing is announced if storage is unavailable.
+      if (!session) {
+        const visited = Object.prototype.hasOwnProperty.call(
+          result.visitedPlaceIdsForCategory,
+          stateId
+        );
+        if (setGuestPlaceVisited(selectedPlaceCategory, stateId, visited)) {
+          setLocalSaveNotice({ placeCategory: selectedPlaceCategory, placeId: stateId });
+        } else {
+          setLocalSaveNotice(null);
+        }
       }
 
       // Apply the optimistic update immediately, scoped to the current
@@ -150,6 +168,7 @@ export function useStateBoundaryClickHandler(apiClient = defaultApiClient) {
       setVisitedPlaceIdsByCategory,
       setPendingPlaceIds,
       setToastError,
+      setLocalSaveNotice,
     ]
   );
 }

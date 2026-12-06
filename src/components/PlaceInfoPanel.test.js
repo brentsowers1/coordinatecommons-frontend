@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, act } from '@testing-library/react';
 
 import { PlaceInfoPanel } from './PlaceInfoPanel';
 import {
@@ -7,6 +7,7 @@ import {
   useInfoPanelPlaceId,
   useVisitedPlaceIdsByCategory,
   usePendingPlaceIds,
+  useLocalSaveNotice,
 } from '../state/sharedState';
 
 // Unit test for the fixed (non-tooltip) positioning of the State_Info_Panel
@@ -117,6 +118,97 @@ describe('PlaceInfoPanel - "saving..." indicator', () => {
 
     expect(screen.getByTestId('state-info-panel-content')).toBeInTheDocument();
     expect(screen.queryByTestId('state-info-panel-saving')).not.toBeInTheDocument();
+  });
+});
+
+// "Saved locally" confirmation for a signed-out visitor's click.
+describe('PlaceInfoPanel - "Saved locally" confirmation', () => {
+  const CA_REGION = { placeId: 'CA', name: 'California' };
+  const NV_REGION = { placeId: 'NV', name: 'Nevada' };
+
+  function Setter({ infoPanelPlaceId, localSaveNotice, category = 'us-state' }) {
+    const [, setInfoPanelPlaceId] = useInfoPanelPlaceId();
+    const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
+    const [, setLocalSaveNotice] = useLocalSaveNotice();
+    const [, setPendingPlaceIds] = usePendingPlaceIds();
+    React.useEffect(() => {
+      setSelectedPlaceCategory(category);
+      setInfoPanelPlaceId(infoPanelPlaceId);
+      setLocalSaveNotice(localSaveNotice);
+      setPendingPlaceIds({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+  }
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('shows "Saved locally" for the place that was just saved', () => {
+    render(
+      <Setter
+        infoPanelPlaceId="CA"
+        localSaveNotice={{ placeCategory: 'us-state', placeId: 'CA' }}
+      />
+    );
+    render(<PlaceInfoPanel regions={[CA_REGION, NV_REGION]} />);
+
+    expect(screen.getByTestId('state-info-panel-saved-locally')).toHaveTextContent(
+      /^Saved locally$/
+    );
+  });
+
+  it('does not show it for a different place or category', () => {
+    render(
+      <Setter
+        infoPanelPlaceId="NV"
+        localSaveNotice={{ placeCategory: 'us-state', placeId: 'CA' }}
+      />
+    );
+    const { unmount } = render(<PlaceInfoPanel regions={[CA_REGION, NV_REGION]} />);
+    expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <Setter
+        infoPanelPlaceId="CA"
+        category="country"
+        localSaveNotice={{ placeCategory: 'us-state', placeId: 'CA' }}
+      />
+    );
+    render(<PlaceInfoPanel regions={[CA_REGION]} />);
+    expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
+  });
+
+  it('does not show it on a read-only (shared) view', () => {
+    render(
+      <Setter
+        infoPanelPlaceId="CA"
+        localSaveNotice={{ placeCategory: 'us-state', placeId: 'CA' }}
+      />
+    );
+    render(<PlaceInfoPanel regions={[CA_REGION]} readOnly />);
+
+    expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
+  });
+
+  it('disappears after a few seconds', () => {
+    jest.useFakeTimers();
+    render(
+      <Setter
+        infoPanelPlaceId="CA"
+        localSaveNotice={{ placeCategory: 'us-state', placeId: 'CA' }}
+      />
+    );
+    render(<PlaceInfoPanel regions={[CA_REGION]} />);
+    expect(screen.getByTestId('state-info-panel-saved-locally')).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+
+    expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
   });
 });
 

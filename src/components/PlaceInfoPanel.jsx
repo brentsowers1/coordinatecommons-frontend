@@ -37,8 +37,11 @@ import {
   useInfoPanelPlaceId,
   useVisitedPlaceIdsByCategory,
   usePendingPlaceIds,
+  useLocalSaveNotice,
 } from '../state/sharedState';
 import { computeInfoPanelContent } from './computeInfoPanelContent';
+
+const LOCAL_SAVE_NOTICE_DURATION_MS = 3000;
 
 /**
  * Detects, once per component instance, whether the current input device
@@ -154,6 +157,25 @@ export function PlaceInfoPanel({
   // matching against a combined content string.
   const isSaving = content.placeId != null && Object.prototype.hasOwnProperty.call(pendingPlaceIdsForCategory, content.placeId);
 
+  // "Saved locally" confirmation for a signed-out visitor's click (their
+  // marks are kept in this browser only). It is shown for the place that was
+  // just changed, so it disappears when the info panel moves to another place,
+  // and is cleared after a few seconds otherwise.
+  const [localSaveNotice, setLocalSaveNotice] = useLocalSaveNotice();
+  React.useEffect(() => {
+    if (!localSaveNotice) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setLocalSaveNotice(null), LOCAL_SAVE_NOTICE_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [localSaveNotice, setLocalSaveNotice]);
+  const isSavedLocally =
+    !readOnly &&
+    localSaveNotice != null &&
+    content.placeId != null &&
+    localSaveNotice.placeCategory === selectedPlaceCategory &&
+    localSaveNotice.placeId === content.placeId;
+
   return (
     <div
       data-testid="state-info-panel"
@@ -174,6 +196,11 @@ export function PlaceInfoPanel({
         </p>
       )}
       {isSaving ? <p data-testid="state-info-panel-saving">Saving&hellip;</p> : null}
+      {isSavedLocally ? (
+        <p role="status" data-testid="state-info-panel-saved-locally">
+          Saved locally
+        </p>
+      ) : null}
     </div>
   );
 }

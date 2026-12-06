@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 import { TopNav } from './TopNav';
+import { setGuestPlaceVisited } from '../state/guestVisitedPlacesStorage';
 import {
   useSession,
   useVisitedPlaceIdsByCategory,
@@ -166,5 +167,27 @@ describe('TopNav', () => {
     expect(screen.getByTestId('session-probe').textContent).toBe('null');
     expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe('{}');
     expect(screen.getByTestId('sign-out-reason-probe').textContent).toBe(JSON.stringify('LOGOUT'));
+  });
+
+  it('shows the visitor\'s locally saved marks again after logging out', () => {
+    window.localStorage.clear();
+    setGuestPlaceVisited('us-state', 'NV', true);
+    setUpSharedState({
+      session: { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 },
+      visitedStateIds: { CA: true },
+    });
+    render(
+      <>
+        <TopNav onRequestLogin={jest.fn()} />
+        <VisitedStateIdsProbe />
+      </>
+    );
+
+    fireEvent.click(screen.getByTestId('nav-logout-link'));
+
+    expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe(
+      JSON.stringify({ NV: true })
+    );
+    window.localStorage.clear();
   });
 });

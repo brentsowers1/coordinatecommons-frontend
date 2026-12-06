@@ -18,7 +18,17 @@
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 
-import { useSession, useSelectedPlaceCategory } from '../state/sharedState';
+import {
+  useSession,
+  useSelectedPlaceCategory,
+  useVisitedPlaceIdsByCategory,
+} from '../state/sharedState';
+import { restoreSession } from '../services/authenticationService';
+
+// By default no session can be restored (a signed-out visitor).
+jest.mock('../services/authenticationService', () => ({
+  restoreSession: jest.fn(() => Promise.resolve(null)),
+}));
 
 // The MapPage mock renders the REAL `LoginPromptBanner` with whatever
 // navigation callbacks AuthGate passes it, standing in for the
@@ -225,6 +235,50 @@ describe('AuthGate', () => {
 
     expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
     expect(document.querySelector('header')).not.toBeNull();
+  });
+
+  it('discards the signed-out visitor\'s local marks when a session is restored on reload', async () => {
+    restoreSession.mockResolvedValueOnce({
+      username: 'alice',
+      accessToken: 'token',
+      expiresAt: Date.now() + 100000,
+    });
+
+    function VisitedProbe() {
+      const [visitedPlaceIdsByCategory, setVisitedPlaceIdsByCategory] =
+        useVisitedPlaceIdsByCategory();
+      return (
+        <>
+          <button
+            type="button"
+            data-testid="seed-guest-marks"
+            onClick={() =>
+              setVisitedPlaceIdsByCategory({
+                'us-state': { CA: true },
+                'us-county': {},
+                'canada-state': {},
+                country: {},
+              })
+            }
+          >
+            Seed
+          </button>
+          <div data-testid="visited-probe">{JSON.stringify(visitedPlaceIdsByCategory['us-state'])}</div>
+        </>
+      );
+    }
+
+    // Guest marks are in the store (as loaded from local storage at startup)
+    // before the restored session arrives.
+    render(<VisitedProbe />);
+    fireEvent.click(screen.getByTestId('seed-guest-marks'));
+    expect(screen.getByTestId('visited-probe').textContent).toBe('{"CA":true}');
+
+    await act(async () => {
+      render(<AuthGate />);
+    });
+
+    expect(screen.getByTestId('visited-probe').textContent).toBe('{}');
   });
 
   it('lets a signed-out visitor pick a category from the top header', () => {
