@@ -1,13 +1,10 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
+let mockSession = null;
+
 jest.mock('../state/sharedState', () => ({
-  useSession: () => [
-    {
-      username: 'alice',
-      accessToken: 'token',
-      expiresAt: Date.now() + 100000,
-    },
-  ],
+  useSession: () => [mockSession],
+  useSignOutReason: () => [null],
   useVisitedPlaceIdsByCategory: () => [
     { 'us-state': {}, 'us-county': { '06075': true }, 'canada-state': {}, country: {} },
   ],
@@ -30,7 +27,84 @@ jest.mock('../state/useVisitedPlacesLoader', () => ({
 
 import { MyPage } from './MyPage';
 
+describe('MyPage for a signed-out visitor', () => {
+  beforeEach(() => {
+    mockSession = null;
+  });
+
+  it('shows a prompt to log in or sign up to save, and wires its links', () => {
+    const onRequestLogin = jest.fn();
+    const onRequestSignUp = jest.fn();
+    render(<MyPage onRequestLogin={onRequestLogin} onRequestSignUp={onRequestSignUp} />);
+
+    expect(screen.getByTestId('login-prompt-banner')).toHaveTextContent(
+      'to save your visited states, counties, provinces, and countries'
+    );
+    fireEvent.click(screen.getByTestId('login-prompt-login-link'));
+    fireEvent.click(screen.getByTestId('login-prompt-signup-link'));
+    expect(onRequestLogin).toHaveBeenCalledTimes(1);
+    expect(onRequestSignUp).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['us-state', 'us-county', 'canada-state', 'country'])(
+    'shows a greyed-out, non-clickable Share Link for the %s row',
+    (placeCategory) => {
+      render(<MyPage />);
+
+      const shareLink = screen.getByTestId(`my-page-share-${placeCategory}`);
+      expect(shareLink).toHaveTextContent('Share Link');
+      expect(shareLink).toHaveAttribute('aria-disabled', 'true');
+      expect(shareLink).not.toHaveAttribute('href');
+      expect(shareLink).toHaveClass('disabled-share-link');
+      expect(screen.queryByTestId(`my-page-view-${placeCategory}`)).not.toBeInTheDocument();
+    }
+  );
+
+  it('explains on hover and focus that logging in is required to share, and hides it afterwards', () => {
+    render(<MyPage />);
+    const shareLink = screen.getByTestId('my-page-share-country');
+    const messageTestId = 'my-page-share-disabled-message-country';
+
+    expect(screen.queryByTestId(messageTestId)).not.toBeInTheDocument();
+
+    fireEvent.mouseEnter(shareLink.parentElement);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'You must log in or create an account to share.'
+    );
+    expect(shareLink).toHaveAttribute('aria-describedby', screen.getByRole('tooltip').id);
+
+    fireEvent.mouseLeave(shareLink.parentElement);
+    expect(screen.queryByTestId(messageTestId)).not.toBeInTheDocument();
+
+    fireEvent.focus(shareLink);
+    expect(screen.getByTestId(messageTestId)).toBeInTheDocument();
+    fireEvent.keyDown(shareLink, { key: 'Escape' });
+    expect(screen.queryByTestId(messageTestId)).not.toBeInTheDocument();
+  });
+
+  it('does not copy anything when the disabled Share Link is clicked', () => {
+    const writeText = jest.fn();
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(<MyPage />);
+
+    fireEvent.click(screen.getByTestId('my-page-share-us-state'));
+
+    expect(writeText).not.toHaveBeenCalled();
+  });
+});
+
 describe('MyPage public place links', () => {
+  beforeEach(() => {
+    mockSession = { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 };
+  });
+
+  it('does not show the signed-out prompt to a signed-in user', () => {
+    render(<MyPage />);
+
+    expect(screen.queryByTestId('login-prompt-banner')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
   it.each(['us-state', 'us-county', 'canada-state', 'country'])(
     'shows separate View and Share Link controls for the %s row',
     (placeCategory) => {

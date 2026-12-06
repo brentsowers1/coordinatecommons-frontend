@@ -278,7 +278,13 @@ export function AuthGate() {
   } else if (route.page === 'signup') {
     page = <SignUpPage onSignUpComplete={handleSignUpComplete} />;
   } else if (route.page === 'mypage') {
-    page = <MyPage onNavigateToEditor={(placeCategory) => navigate({ page: 'editor', placeCategory })} />;
+    page = (
+      <MyPage
+        onNavigateToEditor={(placeCategory) => navigate({ page: 'editor', placeCategory })}
+        onRequestLogin={() => navigate({ page: 'login' })}
+        onRequestSignUp={() => navigate({ page: 'signup' })}
+      />
+    );
   } else if (route.page === 'editor') {
     page = (
       <PlaceEditorPage

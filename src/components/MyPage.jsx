@@ -7,6 +7,58 @@ import { computeMyPlaceCounts } from './computeMyPlaceCounts';
 import { computeCountyStateBreakdown, formatPercentVisited } from './computeCountyStateBreakdown';
 import { US_COUNTY_TOTAL } from '../data/usStateCounties';
 import { pathForRoute } from '../routing/routes';
+import { LoginPromptBanner } from './LoginPromptBanner';
+
+const SHARE_REQUIRES_ACCOUNT_MESSAGE = 'You must log in or create an account to share.';
+
+/**
+ * Stand-in for the Share Link action when nobody is signed in. It is greyed
+ * out and is not a link, but stays focusable so keyboard and screen reader
+ * users can reach the explanation. The explanation appears on hover or focus
+ * and is dismissed with Escape.
+ */
+function DisabledShareLink({ placeCategory }) {
+  const [showMessage, setShowMessage] = React.useState(false);
+  const messageId = `my-page-share-disabled-message-${placeCategory}`;
+
+  function handleKeyDown(event) {
+    if (event.key === 'Escape') {
+      setShowMessage(false);
+    }
+  }
+
+  return (
+    <span
+      className="disabled-share-link-wrapper"
+      onMouseEnter={() => setShowMessage(true)}
+      onMouseLeave={() => setShowMessage(false)}
+      onFocus={() => setShowMessage(true)}
+      onBlur={() => setShowMessage(false)}
+      onKeyDown={handleKeyDown}
+    >
+      <span
+        role="link"
+        aria-disabled="true"
+        aria-describedby={showMessage ? messageId : undefined}
+        tabIndex={0}
+        className="disabled-share-link"
+        data-testid={`my-page-share-${placeCategory}`}
+      >
+        Share Link
+      </span>
+      {showMessage ? (
+        <span
+          role="tooltip"
+          id={messageId}
+          className="disabled-share-link-message"
+          data-testid={`my-page-share-disabled-message-${placeCategory}`}
+        >
+          {SHARE_REQUIRES_ACCOUNT_MESSAGE}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 function CategorySummary({
   definition,
@@ -99,7 +151,12 @@ function CategorySummary({
               )}
             </a>
           </>
-        ) : null}
+        ) : (
+          <>
+            {' · '}
+            <DisabledShareLink placeCategory={definition.placeCategory} />
+          </>
+        )}
       </td>
     </tr>
   );
@@ -151,8 +208,16 @@ function CountyStateBreakdown({ visitedCountyIds, status }) {
  *
  * @param {Object} props
  * @param {(placeCategory: string) => void} [props.onNavigateToEditor]
+ * @param {() => void} [props.onRequestLogin] - Opens the login page from the
+ *   signed-out prompt.
+ * @param {() => void} [props.onRequestSignUp] - Opens the sign-up page from the
+ *   signed-out prompt.
  */
-export function MyPage({ onNavigateToEditor = () => {} }) {
+export function MyPage({
+  onNavigateToEditor = () => {},
+  onRequestLogin = () => {},
+  onRequestSignUp = () => {},
+}) {
   const [session] = useSession();
   const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
 
@@ -211,6 +276,9 @@ export function MyPage({ onNavigateToEditor = () => {} }) {
   return (
     <section data-testid="my-page">
       <h1>My Page</h1>
+      {session ? null : (
+        <LoginPromptBanner onRequestLogin={onRequestLogin} onRequestSignUp={onRequestSignUp} />
+      )}
       <table>
         <caption>Visited places</caption>
         <thead>

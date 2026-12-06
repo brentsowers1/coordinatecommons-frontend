@@ -69,6 +69,38 @@
   box-shadow: inset 0 calc(var(--pico-border-width) * -1) 0 var(--pico-table-border-color);
 }
 
+/* My Page's Share Link for signed-out visitors: greyed out and not clickable,
+ * with an explanation that appears on hover or keyboard focus. */
+.disabled-share-link-wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.disabled-share-link {
+  color: var(--pico-muted-color);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.disabled-share-link-message {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  width: max-content;
+  max-width: 16rem;
+  border: var(--pico-border-width) solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background-color: var(--pico-card-background-color);
+  box-shadow: var(--pico-card-box-shadow);
+  color: var(--pico-color);
+  font-size: 0.875rem;
+  text-align: left;
+  white-space: normal;
+}
+
 .google-map-canvas {
   width: 100%;
   height: 100%;
