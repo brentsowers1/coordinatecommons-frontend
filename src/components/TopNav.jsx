@@ -7,6 +7,7 @@ import {
   useVisitedPlaceIdsByCategory,
   usePendingPlaceIds,
   useSignOutReason,
+  useGuestTransferNotice,
 } from '../state/sharedState';
 import { PLACE_CATEGORY_MAP_ROUTES } from '../routing/routes';
 import { handleLogout } from '../services/sessionHandlers';
@@ -33,6 +34,7 @@ export function TopNav({
   const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   const [, setPendingPlaceIds] = usePendingPlaceIds();
   const [, setSignOutReason] = useSignOutReason();
+  const [, setGuestTransferNotice] = useGuestTransferNotice();
 
   function handleLoginClick(event) {
     event.preventDefault();
@@ -68,6 +70,7 @@ export function TopNav({
       country: {},
     });
     clearVisitedPlacesCache();
+    setGuestTransferNotice(null);
     setSignOutReason(result.signOutReason);
   }
 

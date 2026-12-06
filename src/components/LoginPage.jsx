@@ -63,11 +63,20 @@ import { LoginForm } from './LoginForm';
 import { login } from '../services/authenticationService';
 import { handleLoginSuccess } from '../services/sessionHandlers';
 import { saveUserAttributes } from '../services/visitRecordApiClient';
-import { useSession, useVisitedPlaceIdsByCategory } from '../state/sharedState';
+import {
+  useSession,
+  useVisitedPlaceIdsByCategory,
+  useGuestTransferNotice,
+} from '../state/sharedState';
 import { clearVisitedPlacesCache } from '../state/useVisitedPlacesLoader';
+import {
+  hasPendingGuestTransferFor,
+  transferGuestMarksToAccount,
+} from '../services/guestMarksTransfer';
 
 const INVALID_CREDENTIALS_MESSAGE = 'The username or password is invalid.';
 const TIMEOUT_MESSAGE = 'The login attempt could not be completed. Please try again.';
+const TRANSFER_PROGRESS_MESSAGE = 'Saving the places you marked to your new account\u2026';
 
 /**
  * @param {Object} props
@@ -82,7 +91,9 @@ const TIMEOUT_MESSAGE = 'The login attempt could not be completed. Please try ag
 export function LoginPage({ onRequestSignUp, successMessage = null } = {}) {
   const [, setSession] = useSession();
   const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
+  const [, setGuestTransferNotice] = useGuestTransferNotice();
   const [errorMessage, setErrorMessage] = React.useState(null);
+  const [progressMessage, setProgressMessage] = React.useState(null);
 
   async function handleSubmit(username, password) {
     // Clear any stale error from a prior attempt before starting a new one.
@@ -91,6 +102,17 @@ export function LoginPage({ onRequestSignUp, successMessage = null } = {}) {
     try {
       const loginResult = await login(username, password);
       const { session, visitedPlaceIdsByCategory } = handleLoginSuccess(loginResult);
+
+      // The first login of an account created from this browser takes over the
+      // places marked before sign-up. This finishes before the session is
+      // published so the map loads the account's records after they are saved.
+      // It never throws, and a failure must not stop the login.
+      let transferResult = null;
+      if (hasPendingGuestTransferFor(session.username)) {
+        setProgressMessage(TRANSFER_PROGRESS_MESSAGE);
+        transferResult = await transferGuestMarksToAccount(session);
+        setProgressMessage(null);
+      }
       // Requirement 1.6: store the Session and discard prior visited-place
       // data for every Place_Category (task 31.1) -- the discard-on-login
       // behavior is not itself category-scoped (design.md). See the
@@ -104,6 +126,11 @@ export function LoginPage({ onRequestSignUp, successMessage = null } = {}) {
       // click could be reused instead of loading this user's records.
       clearVisitedPlacesCache();
       setVisitedPlaceIdsByCategory(visitedPlaceIdsByCategory);
+      setGuestTransferNotice(
+        transferResult && transferResult.transferred + transferResult.failed > 0
+          ? transferResult
+          : null
+      );
       setSession(session);
       // Record the login in the user's UserAttributes row, which also
       // creates the row on first login. Shared links need that row to
@@ -112,6 +139,7 @@ export function LoginPage({ onRequestSignUp, successMessage = null } = {}) {
       // or failed save must neither delay login nor show a login error.
       saveUserAttributes(session, { LastLogin: new Date().toISOString() }).catch(() => {});
     } catch (error) {
+      setProgressMessage(null);
       const kind = error && error.kind;
       if (kind === 'INVALID_CREDENTIALS') {
         // Requirement 1.8: stay on Login_Page, do not touch useSession.
@@ -139,6 +167,11 @@ export function LoginPage({ onRequestSignUp, successMessage = null } = {}) {
       {successMessage ? (
         <p role="status" data-testid="login-success-message">
           {successMessage}
+        </p>
+      ) : null}
+      {progressMessage ? (
+        <p role="status" data-testid="login-transfer-progress">
+          {progressMessage}
         </p>
       ) : null}
       <LoginForm onSubmit={handleSubmit} errorMessage={errorMessage} />

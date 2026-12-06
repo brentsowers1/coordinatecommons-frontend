@@ -22,6 +22,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { SignUpPage } from './SignUpPage';
+import { getPendingGuestTransferUsername } from '../state/guestVisitedPlacesStorage';
 
 jest.mock('../services/authenticationService', () => ({
   ...jest.requireActual('../services/authenticationService'),
@@ -116,6 +117,38 @@ describe('SignUpPage - two-step transition (Requirement 12.5, 12.6, 12.7)', () =
     await waitFor(() => expect(onSignUpComplete).toHaveBeenCalledTimes(1));
     expect(confirmSignUp).toHaveBeenCalledWith('alice', '123456');
     expect(onSignUpComplete).toHaveBeenCalledWith(expect.stringContaining('verified'));
+  });
+
+  it('remembers the new account so places marked before sign-up move into it at its first login', async () => {
+    window.localStorage.clear();
+    confirmSignUp.mockResolvedValue(true);
+    render(<SignUpPage onSignUpComplete={jest.fn()} />);
+
+    await signUpSuccessfully();
+    expect(getPendingGuestTransferUsername()).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/confirmation code/i), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+
+    await waitFor(() => expect(getPendingGuestTransferUsername()).toBe('alice'));
+    window.localStorage.clear();
+  });
+
+  it('does not remember the account when the confirmation code is rejected', async () => {
+    window.localStorage.clear();
+    confirmSignUp.mockRejectedValue({ kind: 'INVALID_CODE' });
+    render(<SignUpPage onSignUpComplete={jest.fn()} />);
+
+    await signUpSuccessfully();
+    fireEvent.change(screen.getByLabelText(/confirmation code/i), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+
+    await screen.findByText('That confirmation code is invalid or has expired.');
+    expect(getPendingGuestTransferUsername()).toBeNull();
   });
 });
 

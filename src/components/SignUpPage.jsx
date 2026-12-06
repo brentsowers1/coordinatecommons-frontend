@@ -47,6 +47,7 @@ import React from 'react';
 import { SignUpForm, PASSWORD_REQUIREMENTS_MESSAGE } from './SignUpForm';
 import { SignUpConfirmationForm } from './SignUpConfirmationForm';
 import { signUp, confirmSignUp } from '../services/authenticationService';
+import { setPendingGuestTransferUsername } from '../state/guestVisitedPlacesStorage';
 
 const USERNAME_EXISTS_MESSAGE = 'That username is already taken.';
 const INVALID_PASSWORD_MESSAGE = PASSWORD_REQUIREMENTS_MESSAGE;
@@ -92,6 +93,9 @@ export function SignUpPage({ onSignUpComplete }) {
 
     try {
       await confirmSignUp(username, code);
+      // The places this visitor marked before signing up move into this new
+      // account the first time it logs in (see guestMarksTransfer.js).
+      setPendingGuestTransferUsername(username);
       // Requirement 12.7: navigate back to Login_Page without ever
       // creating a Session. The success message is handed to the caller
       // rather than rendered here -- see the module-level comment above.

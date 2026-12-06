@@ -70,6 +70,59 @@ export function loadGuestVisitedPlaceIds() {
   return visitedPlaceIds;
 }
 
+// The marks are moved to an account only when the visitor signs up for it. Once
+// a sign-up is confirmed, the new account's username is remembered here until
+// that account first logs in and the marks are transferred. It is stored beside
+// the marks (not in memory) so it survives a page reload or a later visit.
+export const GUEST_TRANSFER_USERNAME_STORAGE_KEY = 'coordinatecommons.guestTransferUsername.v1';
+
+/**
+ * Remembers which newly created account should receive the marks at its next
+ * login. Replaces any username remembered earlier.
+ *
+ * @param {string} username
+ * @returns {boolean} `true` if it was stored.
+ */
+export function setPendingGuestTransferUsername(username) {
+  const storage = getStorage();
+  if (!storage || typeof username !== 'string' || username.trim() === '') {
+    return false;
+  }
+  try {
+    storage.setItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY, username.trim());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** @returns {string | null} the account waiting to receive the marks, if any. */
+export function getPendingGuestTransferUsername() {
+  const storage = getStorage();
+  if (!storage) {
+    return null;
+  }
+  try {
+    return storage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Removes every mark and the pending-transfer username from local storage. */
+export function clearGuestVisitedPlaces() {
+  const storage = getStorage();
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.removeItem(GUEST_VISITED_PLACES_STORAGE_KEY);
+    storage.removeItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY);
+  } catch {
+    // Nothing more can be done if storage refuses the removal.
+  }
+}
+
 /**
  * Stores one place as visited or not visited, leaving every other stored mark
  * unchanged.

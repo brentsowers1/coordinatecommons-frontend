@@ -33,6 +33,10 @@ export const useVisitedPlaceIdsByCategory = makeSharedStateHook(
 // object is stored for every click so repeated clicks restart the display time.
 export const useLocalSaveNotice = makeSharedStateHook(React, null);
 
+// Result of moving a new account's pre-sign-up marks into it at its first
+// login, shown as a dismissible banner: null | { transferred, failed }.
+export const useGuestTransferNotice = makeSharedStateHook(React, null);
+
 // Hover/last-click info panel target: null | placeId (scoped implicitly to
 // whichever category is Selected_Place_Category at read time -- see
 // PlaceInfoPanel, task 21.7). Renamed from `useInfoPanelStateId`.

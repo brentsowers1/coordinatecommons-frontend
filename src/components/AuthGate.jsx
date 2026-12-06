@@ -136,6 +136,7 @@ import { emptyVisitedPlaceIds } from '../state/guestVisitedPlacesStorage';
 import { restoreSession } from '../services/authenticationService';
 import { parsePath, pathForRoute } from '../routing/routes';
 import { TopNav } from './TopNav';
+import { GuestTransferNotice } from './GuestTransferNotice';
 import { MapPage } from './MapPage';
 import { MyPage } from './MyPage';
 import { PlaceEditorPage } from './PlaceEditorPage';
@@ -336,7 +337,10 @@ export function AuthGate() {
           onRequestLogin={() => navigate({ page: 'login' })}
         />
       </header>
-      <main className="container">{page}</main>
+      <main className="container">
+        <GuestTransferNotice />
+        {page}
+      </main>
     </>
   );
 }
