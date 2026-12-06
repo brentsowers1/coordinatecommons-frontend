@@ -201,9 +201,12 @@ export function AuthGate() {
   }, []);
 
   // Keep the shared category synchronized for direct loads and browser
-  // Back/Forward navigation to a category editor URL.
+  // Back/Forward navigation to a category editor or map URL.
   React.useEffect(() => {
-    if (route.page === 'editor') {
+    if (
+      route.page === 'editor' ||
+      (route.page === 'map' && route.placeCategory)
+    ) {
       setSelectedPlaceCategory(route.placeCategory);
     }
   }, [route.page, route.placeCategory, setSelectedPlaceCategory]);
@@ -217,15 +220,17 @@ export function AuthGate() {
 
     if (signedInNow) {
       navigate({ page: 'map' });
+      setSelectedPlaceCategory('us-state');
       setLoginPageMessage(null);
-    } else if (
-      !session && (route.page === 'map' || (signedOutNow && route.page !== 'shared'))
-    ) {
-      // A guest has no category picker, so the ordinary map always uses the
-      // guest default. Public links keep their URL-selected type.
+    } else if (!session && signedOutNow && route.page !== 'shared') {
+      navigate({ page: 'map' });
+      setSelectedPlaceCategory('us-state');
+    } else if (!session && route.page === 'map' && !route.placeCategory) {
+      // The root map URL always shows the guest default. Category URLs retain
+      // the category encoded in the URL, including /canadian-provinces.
       setSelectedPlaceCategory('us-state');
     }
-  }, [navigate, route.page, session, setSelectedPlaceCategory]);
+  }, [navigate, route.page, route.placeCategory, session, setSelectedPlaceCategory]);
 
   function handleSignUpComplete(message) {
     setLoginPageMessage(message);
@@ -279,7 +284,12 @@ export function AuthGate() {
           <TopNav
             onNavigateHome={() => navigate({ page: 'map' })}
             onNavigateToMyPage={() => navigate({ page: 'mypage' })}
-            onNavigateToMapPage={() => navigate({ page: 'map' })}
+            onNavigateToPlaceCategory={(placeCategory) =>
+              navigate({ page: 'map', placeCategory })
+            }
+            activePlaceCategory={
+              route.page === 'map' ? route.placeCategory || 'us-state' : null
+            }
             onRequestLogin={() => navigate({ page: 'login' })}
           />
         </header>

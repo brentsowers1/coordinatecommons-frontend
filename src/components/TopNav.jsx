@@ -1,9 +1,6 @@
-// TopNav (design.md Component Tree: "AuthGate --> TopNav"; top-level
-// navigation for authenticated users).
-//
-// AuthGate renders this component only while a session exists. "My Page" and
-// `MyPlacesControl` can also be hidden when this component is used
-// standalone for a signed-out visitor viewing public places.
+// Top-level navigation for authenticated users. Map category links use real
+// URLs so they remain bookmarkable while their click handlers preserve SPA
+// navigation.
 
 import {
   useSession,
@@ -11,31 +8,27 @@ import {
   usePendingPlaceIds,
   useSignOutReason,
 } from '../state/sharedState';
+import { PLACE_CATEGORY_MAP_ROUTES } from '../routing/routes';
 import { handleLogout } from '../services/sessionHandlers';
 import { clearVisitedPlacesCache } from '../state/useVisitedPlacesLoader';
 import { signOutCurrentUser } from '../services/authenticationService';
-import { MyPlacesControl } from './MyPlacesControl';
 
 /**
  * @param {Object} props
- * @param {() => void} props.onNavigateHome - called when the "Coordinate
- *   Commons" control is clicked.
- * @param {() => void} [props.onNavigateToMyPage] - called when the
- *   "My Page" control is clicked.
- * @param {() => void} [props.onNavigateToMapPage] - passed straight
- *   through to `MyPlacesControl`'s identically-named prop; called after
- *   selecting any My_Places_Control option.
- * @param {boolean} [props.hidePersonalLinks] - omits "My Page" and "My
- *   Places" for a signed-out visitor viewing public places.
- * @param {() => void} props.onRequestLogin - called when the "Log in"
- *   control is clicked (only rendered when there is no session).
+ * @param {() => void} props.onNavigateHome - Called when Coordinate Commons is clicked.
+ * @param {() => void} [props.onNavigateToMyPage] - Called when My Page is clicked.
+ * @param {(placeCategory: string) => void} [props.onNavigateToPlaceCategory] - Called
+ *   when a visible map category is selected.
+ * @param {string | null} [props.activePlaceCategory] - Category selected by the
+ *   current map URL.
+ * @param {() => void} props.onRequestLogin - Called when Log in is clicked.
  */
 export function TopNav({
   onNavigateHome,
   onNavigateToMyPage,
-  onNavigateToMapPage,
+  onNavigateToPlaceCategory = () => {},
+  activePlaceCategory = null,
   onRequestLogin,
-  hidePersonalLinks = false,
 }) {
   const [session, setSession] = useSession();
   const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
@@ -59,21 +52,27 @@ export function TopNav({
     }
   }
 
+  function handlePlaceCategoryClick(placeCategory) {
+    return (event) => {
+      event.preventDefault();
+      onNavigateToPlaceCategory(placeCategory);
+    };
+  }
+
   function handleLogoutClick(event) {
     event.preventDefault();
     const result = handleLogout();
     signOutCurrentUser();
     setSession(result.session);
-    // Logout is a complete session boundary: clear every category rather
-    // than only the currently historical US-state slice. This immediately
-    // updates both the map overlay and the visit-status lists.
     setVisitedPlaceIdsByCategory({
       'us-state': {},
+      'us-county': {},
       'canada-state': {},
       country: {},
     });
     setPendingPlaceIds({
       'us-state': {},
+      'us-county': {},
       'canada-state': {},
       country: {},
     });
@@ -81,22 +80,6 @@ export function TopNav({
     setSignOutReason(result.signOutReason);
   }
 
-  // Spacing fix: measured via getComputedStyle() against the real running
-  // page, `nav li` (picocss.com/docs/css-variables) uses
-  // `padding: var(--pico-nav-element-spacing-vertical) var(--pico-nav-
-  // element-spacing-horizontal)`, and Pico's default
-  // `--pico-nav-element-spacing-vertical` is `1rem` -- confirmed 20px
-  // top+bottom padding on each `<li>` at this project's base 20px root
-  // font size, producing a measured 70px-tall `<nav>`/`<header>` (vs.
-  // `<main class="container">`'s own 0px top/bottom padding, so the extra
-  // height here is entirely nav-internal, not from the shared `container`
-  // class). Overriding just this one variable, scoped to this `<nav>`
-  // alone via an inline custom-property style (rather than at `:root`, per
-  // Pico's own documented customization approach), drops that `<li>`
-  // padding to 5px top+bottom, which measured as a 40px-tall nav after the
-  // change -- a visible reduction while keeping the link's own click
-  // target padding (`--pico-nav-link-spacing-vertical`, unrelated/
-  // untouched) intact.
   return (
     <nav
       aria-label="Main"
@@ -111,18 +94,29 @@ export function TopNav({
         </li>
       </ul>
       <ul>
-        {!hidePersonalLinks ? (
-          <li>
-            <a href="/mypage" onClick={handleMyPageClick} data-testid="nav-my-page-link">
-              My Page
-            </a>
-          </li>
-        ) : null}
-        {!hidePersonalLinks ? (
-          <li>
-            <MyPlacesControl onNavigateToMapPage={onNavigateToMapPage} />
-          </li>
-        ) : null}
+        <li>
+          <a href="/mypage" onClick={handleMyPageClick} data-testid="nav-my-page-link">
+            My Page
+          </a>
+        </li>
+        {PLACE_CATEGORY_MAP_ROUTES.filter(({ showInNavigation }) => showInNavigation).map(
+          ({ placeCategory, label, pathname }) => {
+            const isActive = activePlaceCategory === placeCategory;
+            return (
+              <li key={placeCategory}>
+                <a
+                  href={pathname}
+                  onClick={handlePlaceCategoryClick(placeCategory)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className="place-type-nav-link"
+                  data-testid={`nav-${placeCategory}-link`}
+                >
+                  {label}
+                </a>
+              </li>
+            );
+          }
+        )}
         <li>
           {session ? (
             <a href="#" onClick={handleLogoutClick} data-testid="nav-logout-link">

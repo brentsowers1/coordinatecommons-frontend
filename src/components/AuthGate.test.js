@@ -89,19 +89,15 @@ jest.mock('./PublicPlacesPage', () => ({
   ),
 }));
 jest.mock('./TopNav', () => ({
-  TopNav: ({ onRequestLogin, onNavigateToMapPage, hidePersonalLinks }) => (
-    <div data-testid="mock-top-nav">
-      {hidePersonalLinks ? (
-        <div data-testid="mock-personal-navigation-hidden">Personal navigation hidden</div>
-      ) : (
-        <button
-          type="button"
-          onClick={onNavigateToMapPage}
-          data-testid="mock-my-places-control"
-        >
-          My Places
-        </button>
-      )}
+  TopNav: ({ onRequestLogin, onNavigateToPlaceCategory, activePlaceCategory }) => (
+    <div data-testid="mock-top-nav" data-active-category={activePlaceCategory || ''}>
+      <button
+        type="button"
+        onClick={() => onNavigateToPlaceCategory('country')}
+        data-testid="mock-country-link"
+      >
+        Countries
+      </button>
       <button type="button" onClick={onRequestLogin} data-testid="mock-login-control">
         Log in
       </button>
@@ -171,7 +167,8 @@ function SelectedPlaceCategoryControl() {
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/');
-  render(<ResetSession />);
+  const { unmount } = render(<ResetSession />);
+  unmount();
 });
 
 describe('AuthGate', () => {
@@ -278,19 +275,22 @@ describe('AuthGate', () => {
     expect(screen.queryByTestId('mock-login-page')).not.toBeInTheDocument();
   });
 
-  it('passes onNavigateToMapPage through to TopNav, navigating an authenticated user from LoginPage to MapPage (Requirement 13.5)', () => {
-    window.history.replaceState({}, '', '/login');
-    render(<SessionSetter />);
+  it('navigates an authenticated user to the selected category URL and synchronizes the map category', () => {
+    window.history.replaceState({}, '', '/');
+    render(
+      <>
+        <AuthGate />
+        <SessionSetter />
+        <SelectedPlaceCategoryControl />
+      </>
+    );
+
     fireEvent.click(screen.getByTestId('set-session'));
-    render(<AuthGate />);
+    fireEvent.click(screen.getByTestId('mock-country-link'));
 
-    expect(screen.getByTestId('mock-login-page')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('mock-my-places-control'));
-
-    expect(screen.getByTestId('mock-map-page')).toBeInTheDocument();
-    expect(screen.queryByTestId('mock-login-page')).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/countries');
+    expect(screen.getByTestId('mock-top-nav')).toHaveAttribute('data-active-category', 'country');
+    expect(screen.getByTestId('selected-place-category')).toHaveTextContent('country');
   });
 
   it('navigates Login_Page -> Sign_Up_Page -> back to Login_Page on onSignUpComplete, without ever setting useSession (Requirement 12.1, 12.2, 12.7)', () => {

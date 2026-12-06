@@ -243,6 +243,7 @@ export function useViewportCountyBoundaries(map, enabled) {
         cached.metadata?.qualityBucket === requestedQuality &&
         coverageContainsViewport(cached.metadata.coverage, viewport)
       ) {
+        setFeatureCollection(cached);
         setError(null);
         setStatus('ready');
         return;

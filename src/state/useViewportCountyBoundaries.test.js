@@ -37,9 +37,17 @@ function createMap(viewport) {
   };
 }
 
-function Harness({ map }) {
-  const result = useViewportCountyBoundaries(map, true);
-  return <output data-testid="result">{JSON.stringify({ status: result.status, error: result.error })}</output>;
+function Harness({ map, enabled = true }) {
+  const result = useViewportCountyBoundaries(map, enabled);
+  return (
+    <output data-testid="result">
+      {JSON.stringify({
+        status: result.status,
+        error: result.error,
+        featureCount: result.featureCollection?.features.length ?? null,
+      })}
+    </output>
+  );
 }
 
 const VIEWPORT = { west: -123, south: 37, east: -122, north: 38, zoom: 5 };
@@ -108,6 +116,31 @@ describe('useViewportCountyBoundaries', () => {
       await jest.advanceTimersByTimeAsync(200);
     });
     await waitFor(() => expect(fetchCountyBoundaries).toHaveBeenCalledTimes(2));
+  });
+
+  it('restores cached geometry after counties are disabled and then selected again', async () => {
+    const map = createMap(VIEWPORT);
+    const { rerender } = render(<Harness map={map} enabled />);
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(200);
+    });
+    await waitFor(() => expect(screen.getByTestId('result')).toHaveTextContent('"status":"ready"'));
+    expect(screen.getByTestId('result')).toHaveTextContent('"featureCount":0');
+    expect(fetchCountyBoundaries).toHaveBeenCalledTimes(1);
+
+    rerender(<Harness map={map} enabled={false} />);
+    expect(screen.getByTestId('result')).toHaveTextContent('"status":"idle"');
+    expect(screen.getByTestId('result')).toHaveTextContent('"featureCount":null');
+
+    rerender(<Harness map={map} enabled />);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(200);
+    });
+
+    await waitFor(() => expect(screen.getByTestId('result')).toHaveTextContent('"status":"ready"'));
+    expect(screen.getByTestId('result')).toHaveTextContent('"featureCount":0');
+    expect(fetchCountyBoundaries).toHaveBeenCalledTimes(1);
   });
 
   it('splits an oversized response until each request fits, then de-duplicates its county features', async () => {

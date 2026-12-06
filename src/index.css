@@ -28,3 +28,12 @@
 :root {
   --pico-font-family: "Nunito", var(--pico-font-family-sans-serif);
 }
+
+/* The selected map category must remain distinct from the other navigation
+ * links without depending only on color. */
+.place-type-nav-link[aria-current='page'] {
+  color: var(--pico-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

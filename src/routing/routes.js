@@ -4,6 +4,24 @@ const PLACE_CATEGORY_PATHS = new Map(
   PLACE_CATEGORIES.map((placeCategory) => [placeCategory, `/places/my/${placeCategory}`])
 );
 
+// The map's canonical category URLs. Canadian provinces remain directly
+// addressable, but are intentionally omitted from the top navigation.
+export const PLACE_CATEGORY_MAP_ROUTES = [
+  { placeCategory: 'us-county', label: 'Counties', pathname: '/counties', showInNavigation: true },
+  { placeCategory: 'us-state', label: 'States', pathname: '/states', showInNavigation: true },
+  { placeCategory: 'country', label: 'Countries', pathname: '/countries', showInNavigation: true },
+  {
+    placeCategory: 'canada-state',
+    label: 'Canadian Provinces',
+    pathname: '/canadian-provinces',
+    showInNavigation: false,
+  },
+];
+
+const MAP_CATEGORY_PATHS = new Map(
+  PLACE_CATEGORY_MAP_ROUTES.map(({ placeCategory, pathname }) => [placeCategory, pathname])
+);
+
 const PUBLIC_PLACES_PATH_PREFIX = '/places/';
 
 function normalizePath(pathname) {
@@ -21,6 +39,12 @@ export function isPlaceCategory(value) {
 
 export function parsePath(pathname) {
   const normalizedPath = normalizePath(pathname);
+
+  for (const { placeCategory, pathname: categoryPath } of PLACE_CATEGORY_MAP_ROUTES) {
+    if (normalizedPath === categoryPath) {
+      return { page: 'map', placeCategory, pathname: normalizedPath };
+    }
+  }
 
   if (normalizedPath === '/mypage') {
     return { page: 'mypage', pathname: normalizedPath };
@@ -60,6 +84,10 @@ export function parsePath(pathname) {
 }
 
 export function pathForRoute(route) {
+  if (route.page === 'map' && isPlaceCategory(route.placeCategory)) {
+    return MAP_CATEGORY_PATHS.get(route.placeCategory) || '/';
+  }
+
   if (route.page === 'mypage') {
     return '/mypage';
   }

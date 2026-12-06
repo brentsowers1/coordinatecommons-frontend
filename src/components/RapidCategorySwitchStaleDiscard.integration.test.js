@@ -220,12 +220,17 @@ function getMapScriptTag() {
   return scriptTag;
 }
 
-// Opens the real My_Places_Control dropdown and clicks the given option,
-// driving the switch through the actual rendered UI rather than the
-// setter directly (the whole point of this being an integration test).
-function switchSelectedPlaceCategoryViaUi(placeCategory) {
-  fireEvent.click(screen.getByTestId('my-places-control'));
-  fireEvent.click(screen.getByTestId(`my-places-option-${placeCategory}`));
+// Switches category through the available navigation surface. Canadian
+// provinces intentionally has no menu link, so it is reached through its
+// direct URL; countries is selected through the real top-navigation link.
+function switchSelectedPlaceCategory(placeCategory) {
+  if (placeCategory === 'canada-state') {
+    window.history.pushState({}, '', '/canadian-provinces');
+    fireEvent.popState(window);
+    return;
+  }
+
+  fireEvent.click(screen.getByTestId(`nav-${placeCategory}-link`));
 }
 
 beforeEach(() => {
@@ -303,17 +308,17 @@ describe('Rapid category switching with out-of-order mocked resolution (integrat
       await waitFor(() => expect(screen.getByTestId('map-view')).toBeInTheDocument());
       expect(screen.getByText('California')).toBeInTheDocument();
 
-      // Step 4: switch to 'canada-state' via the real MyPlacesControl UI,
-      // BEFORE its boundary fetch resolves (it's deferred).
-      switchSelectedPlaceCategoryViaUi('canada-state');
+      // Step 4: switch to canada-state through its direct URL, BEFORE its
+      // boundary fetch resolves (it's deferred).
+      switchSelectedPlaceCategory('canada-state');
 
       // MapView is now loading canada-state's boundary data (deferred).
       await waitFor(() => expect(screen.getByTestId('map-view-loading')).toBeInTheDocument());
 
-      // Step 5: immediately switch again to 'country' via the real UI,
-      // BEFORE canada-state's fetch has resolved either. country's own
+      // Step 5: immediately switch again to country through the top menu,
+      // BEFORE canada-state's fetch has resolved either. Country's own
       // fetch is also deferred.
-      switchSelectedPlaceCategoryViaUi('country');
+      switchSelectedPlaceCategory('country');
 
       // Still loading (country's own deferred fetch hasn't resolved yet).
       expect(screen.getByTestId('map-view-loading')).toBeInTheDocument();
