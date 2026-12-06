@@ -7,9 +7,9 @@ import {
 import { resolveFillColor } from './resolveFillColor';
 import { useIsHoverCapable } from './PlaceInfoPanel';
 
-export const DEFAULT_COUNTY_FILL_OPACITY = 0.6;
+export const DEFAULT_COUNTY_FILL_OPACITY = 0.5;
 // The hovered county is less transparent than the others so it stands out.
-export const HOVERED_COUNTY_FILL_OPACITY = 0.9;
+export const HOVERED_COUNTY_FILL_OPACITY = 0.7;
 
 const COUNTY_STYLE = {
   fillOpacity: DEFAULT_COUNTY_FILL_OPACITY,

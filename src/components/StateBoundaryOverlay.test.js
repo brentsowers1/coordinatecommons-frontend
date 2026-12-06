@@ -308,12 +308,14 @@ describe('StateBoundaryOverlay - smoke test', () => {
     expect(nvPolygon.setOptions).toHaveBeenCalledWith({ strokeWeight: HOVERED_STROKE_WEIGHT, fillOpacity: HOVERED_FILL_OPACITY });
   });
 
-  it('makes the hovered region less transparent than the others and restores it when the mouse leaves', () => {
+  it('applies the configured hover opacity and restores it when the mouse leaves', () => {
     const polygons = setUpFakeGoogleMaps();
     const map = makeFakeMap();
 
     render(<StateBoundaryOverlay map={map} regions={REGIONS} />);
 
+    expect(DEFAULT_FILL_OPACITY).toBe(0.5);
+    expect(HOVERED_FILL_OPACITY).toBe(0.7);
     expect(HOVERED_FILL_OPACITY).toBeGreaterThan(DEFAULT_FILL_OPACITY);
     const [caPolygon, nvPolygon] = polygons;
 

@@ -2,7 +2,10 @@ import { act, render } from '@testing-library/react';
 
 import { CountyBoundaryOverlay } from './CountyBoundaryOverlay';
 import { NOT_VISITED_FILL_COLOR, VISITED_FILL_COLOR } from './resolveFillColor';
-import { HOVERED_COUNTY_FILL_OPACITY } from './CountyBoundaryOverlay';
+import {
+  DEFAULT_COUNTY_FILL_OPACITY,
+  HOVERED_COUNTY_FILL_OPACITY,
+} from './CountyBoundaryOverlay';
 
 const COUNTY_FEATURE_COLLECTION = {
   type: 'FeatureCollection',
@@ -84,6 +87,8 @@ describe('CountyBoundaryOverlay hover', () => {
     render(<CountyBoundaryOverlay map={map} featureCollection={COUNTY_FEATURE_COLLECTION} />);
 
     const baseStyle = map.data.setStyle.mock.calls.at(-1)[0](map.feature);
+    expect(DEFAULT_COUNTY_FILL_OPACITY).toBe(0.5);
+    expect(HOVERED_COUNTY_FILL_OPACITY).toBe(0.7);
     expect(HOVERED_COUNTY_FILL_OPACITY).toBeGreaterThan(baseStyle.fillOpacity);
 
     act(() => map.trigger('mouseover'));

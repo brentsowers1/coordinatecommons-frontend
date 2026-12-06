@@ -50,9 +50,9 @@ export const DEFAULT_STROKE_WEIGHT = 1;
 export const HOVERED_STROKE_WEIGHT = 3;
 
 // Fill opacity for polygons that are not hovered, and for the hovered
-// polygon. The hovered place is less transparent so it stands out.
-export const DEFAULT_FILL_OPACITY = 0.6;
-export const HOVERED_FILL_OPACITY = 0.9;
+// polygon. The hovered place remains less transparent so it stands out.
+export const DEFAULT_FILL_OPACITY = 0.5;
+export const HOVERED_FILL_OPACITY = 0.7;
 
 const DEFAULT_POLYGON_HOVER_OPTIONS = {
   strokeWeight: DEFAULT_STROKE_WEIGHT,
