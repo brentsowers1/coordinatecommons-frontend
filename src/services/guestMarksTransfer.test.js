@@ -5,7 +5,11 @@ import {
   setGuestPlaceVisited,
   setPendingGuestTransferUsername,
 } from '../state/guestVisitedPlacesStorage';
-import { hasPendingGuestTransferFor, transferGuestMarksToAccount } from './guestMarksTransfer';
+import {
+  discardGuestMarksUnlessSignUpPending,
+  hasPendingGuestTransferFor,
+  transferGuestMarksToAccount,
+} from './guestMarksTransfer';
 
 const SESSION = { username: 'Alice', accessToken: 'token', expiresAt: Date.now() + 100000 };
 
@@ -23,6 +27,26 @@ describe('hasPendingGuestTransferFor', () => {
     expect(hasPendingGuestTransferFor('bob')).toBe(false);
     expect(hasPendingGuestTransferFor('')).toBe(false);
     expect(hasPendingGuestTransferFor(undefined)).toBe(false);
+  });
+});
+
+describe('discardGuestMarksUnlessSignUpPending', () => {
+  it('clears the marks when no sign-up is pending', () => {
+    setGuestPlaceVisited('us-state', 'CA', true);
+
+    discardGuestMarksUnlessSignUpPending();
+
+    expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
+  });
+
+  it('keeps the marks and the pending account while a sign-up is waiting to receive them', () => {
+    setGuestPlaceVisited('us-state', 'CA', true);
+    setPendingGuestTransferUsername('alice');
+
+    discardGuestMarksUnlessSignUpPending();
+
+    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ CA: true });
+    expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBe('alice');
   });
 });
 

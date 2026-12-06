@@ -70,6 +70,7 @@ import {
 } from '../state/sharedState';
 import { clearVisitedPlacesCache } from '../state/useVisitedPlacesLoader';
 import {
+  discardGuestMarksUnlessSignUpPending,
   hasPendingGuestTransferFor,
   transferGuestMarksToAccount,
 } from '../services/guestMarksTransfer';
@@ -112,6 +113,10 @@ export function LoginPage({ onRequestSignUp, successMessage = null } = {}) {
         setProgressMessage(TRANSFER_PROGRESS_MESSAGE);
         transferResult = await transferGuestMarksToAccount(session);
         setProgressMessage(null);
+      } else {
+        // Any other login discards the marks made while signed out, so they
+        // never reach this account or reappear after it logs out.
+        discardGuestMarksUnlessSignUpPending();
       }
       // Requirement 1.6: store the Session and discard prior visited-place
       // data for every Place_Category (task 31.1) -- the discard-on-login

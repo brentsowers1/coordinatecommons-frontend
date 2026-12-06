@@ -134,8 +134,9 @@ describe('LoginPage - transferring places marked before sign-up', () => {
     expect(screen.getByTestId('notice-probe').textContent).toBe('null');
   });
 
-  it('does not transfer anything on an ordinary login with no sign-up pending', async () => {
+  it('discards the marks on an ordinary login with no sign-up pending, without saving them', async () => {
     setGuestPlaceVisited('us-state', 'CA', true);
+    setGuestPlaceVisited('country', 'FR', true);
 
     render(
       <>
@@ -149,6 +150,25 @@ describe('LoginPage - transferring places marked before sign-up', () => {
       expect(screen.getByTestId('session-probe').textContent).toBe('has-session')
     );
     expect(saveVisitedPlace).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
+    expect(screen.getByTestId('notice-probe').textContent).toBe('null');
+  });
+
+  it('does not discard the marks when a failed login leaves the visitor signed out', async () => {
+    setGuestPlaceVisited('us-state', 'CA', true);
+    login.mockRejectedValue({ kind: 'INVALID_CREDENTIALS' });
+
+    render(
+      <>
+        <LoginPage />
+        <Probes />
+      </>
+    );
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'wrong-password' } });
+    fireEvent.click(screen.getByRole('button', { name: /log in/i }));
+
+    await screen.findByText('The username or password is invalid.');
     expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ CA: true });
   });
 

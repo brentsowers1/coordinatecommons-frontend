@@ -46,6 +46,21 @@ export function hasPendingGuestTransferFor(username) {
 }
 
 /**
+ * Removes the marks made while signed out when someone logs in, unless a
+ * sign-up is still waiting to hand them to its new account. While a sign-up is
+ * pending the marks are kept, even for a login to some other account, so they
+ * are not lost before the new account's first login.
+ *
+ * Call this only for a login that is not that pending account's own (that login
+ * uses `transferGuestMarksToAccount` instead).
+ */
+export function discardGuestMarksUnlessSignUpPending() {
+  if (getPendingGuestTransferUsername() == null) {
+    clearGuestVisitedPlaces();
+  }
+}
+
+/**
  * Saves the stored marks to the logged-in account and removes them from local
  * storage. Never throws.
  *
