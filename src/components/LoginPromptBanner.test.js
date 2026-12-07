@@ -25,23 +25,17 @@ describe('LoginPromptBanner', () => {
     expect(screen.queryByTestId('login-prompt-banner')).not.toBeInTheDocument();
   });
 
-  it('renders the neutral message when signOutReason is LOGOUT', () => {
-    render(<Setter session={null} signOutReason="LOGOUT" />);
-    render(<LoginPromptBanner />);
+  it.each(['LOGOUT', null])(
+    'renders the neutral message when signOutReason is %s',
+    (signOutReason) => {
+      render(<Setter session={null} signOutReason={signOutReason} />);
+      render(<LoginPromptBanner />);
 
-    expect(screen.getByTestId('login-prompt-banner')).toHaveTextContent(
-      'Log in, or sign up for an account, to save your visited states, counties, provinces, and countries!'
-    );
-  });
-
-  it('renders the neutral message when signOutReason is null (never signed in)', () => {
-    render(<Setter session={null} signOutReason={null} />);
-    render(<LoginPromptBanner />);
-
-    expect(screen.getByTestId('login-prompt-banner')).toHaveTextContent(
-      'Log in, or sign up for an account, to save your visited states, counties, provinces, and countries!'
-    );
-  });
+      expect(screen.getByTestId('login-prompt-banner')).toHaveTextContent(
+        'Log in, or sign up for an account, to save your visited states, counties, provinces, and countries!'
+      );
+    }
+  );
 
   // Requirement 9.2: the neutral message's two navigation links.
   describe('neutral message navigation links (Requirement 9.2)', () => {

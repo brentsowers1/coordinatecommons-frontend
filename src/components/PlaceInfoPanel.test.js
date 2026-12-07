@@ -14,19 +14,12 @@ import {
 // (task 15.7).
 // Feature: state-visit-tracker, Requirements: 10.1
 describe('PlaceInfoPanel - fixed (non-tooltip) positioning', () => {
-  it('renders with a static position, not absolute/fixed/sticky as a cursor-following tooltip would', () => {
+  it('renders as a static panel without cursor-position offsets', () => {
     render(<PlaceInfoPanel regions={[]} />);
 
     const panel = screen.getByTestId('state-info-panel');
 
     expect(panel).toHaveStyle({ position: 'static' });
-  });
-
-  it('does not set any top/left offsets tied to a cursor position', () => {
-    render(<PlaceInfoPanel regions={[]} />);
-
-    const panel = screen.getByTestId('state-info-panel');
-
     expect(panel.style.top).toBe('');
     expect(panel.style.left).toBe('');
   });

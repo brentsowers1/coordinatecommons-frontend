@@ -183,110 +183,64 @@ describe('visitRecordApiClient', () => {
 
   describe('timeout, failure, and auth-error classification', () => {
     const session = { username: 'alice', accessToken: 'token-123', expiresAt: Date.now() + 100000 };
+    const operations = [
+      () => listVisitedPlaces(session, 'us-state'),
+      () => saveVisitedPlace(session, 'us-state', 'CA', true),
+    ];
 
     afterEach(() => {
       delete global.fetch;
       jest.useRealTimers();
     });
 
-    it('listVisitedPlaces rejects with { kind: "TIMEOUT" } when the request is aborted after 10 seconds', async () => {
-      jest.useFakeTimers();
-      global.fetch = jest.fn((_url, init) => {
-        return new Promise((_resolve, reject) => {
-          init.signal.addEventListener('abort', () => {
-            reject({ name: 'AbortError' });
-          });
+    it.each([
+      ['TIMEOUT', { name: 'AbortError' }],
+      ['FAILURE', new Error('network error')],
+    ])('classifies a %s rejection consistently for list and save operations', async (kind, rejection) => {
+      if (kind === 'TIMEOUT') {
+        jest.useFakeTimers();
+      }
+
+      for (const operation of operations) {
+        global.fetch = jest.fn((_url, init) => {
+          if (kind === 'TIMEOUT') {
+            return new Promise((_resolve, reject) => {
+              init.signal.addEventListener('abort', () => reject(rejection));
+            });
+          }
+          return Promise.reject(rejection);
         });
-      });
 
-      const promise = listVisitedPlaces(session, 'us-state');
-      const expectation = expect(promise).rejects.toEqual({ kind: 'TIMEOUT' });
-      await jest.advanceTimersByTimeAsync(10000);
-      await expectation;
+        const expectation = expect(operation()).rejects.toEqual({ kind });
+        if (kind === 'TIMEOUT') {
+          await jest.advanceTimersByTimeAsync(10000);
+        }
+        await expectation;
+      }
     });
 
-    it('saveVisitedPlace rejects with { kind: "TIMEOUT" } when the request is aborted after 10 seconds', async () => {
-      jest.useFakeTimers();
-      global.fetch = jest.fn((_url, init) => {
-        return new Promise((_resolve, reject) => {
-          init.signal.addEventListener('abort', () => {
-            reject({ name: 'AbortError' });
-          });
-        });
-      });
+    it.each([
+      [401, 'AUTH_ERROR'],
+      [403, 'AUTH_ERROR'],
+      [500, 'FAILURE'],
+    ])('classifies an HTTP %s response consistently for list and save operations', async (status, kind) => {
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status });
 
-      const promise = saveVisitedPlace(session, 'us-state', 'CA', true);
-      const expectation = expect(promise).rejects.toEqual({ kind: 'TIMEOUT' });
-      await jest.advanceTimersByTimeAsync(10000);
-      await expectation;
+      for (const operation of operations) {
+        await expect(operation()).rejects.toEqual({ kind });
+      }
     });
 
-    it('listVisitedPlaces rejects with { kind: "FAILURE" } for a non-ok, non-401/403 response', async () => {
-      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 });
-
-      await expect(listVisitedPlaces(session, 'us-state')).rejects.toEqual({ kind: 'FAILURE' });
-    });
-
-    it('saveVisitedPlace rejects with { kind: "FAILURE" } for a non-ok, non-401/403 response', async () => {
-      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 });
-
-      await expect(saveVisitedPlace(session, 'us-state', 'CA', true)).rejects.toEqual({ kind: 'FAILURE' });
-    });
-
-    it('listVisitedPlaces rejects with { kind: "FAILURE" } when fetch rejects outright (network error)', async () => {
-      global.fetch = jest.fn().mockRejectedValue(new Error('network error'));
-
-      await expect(listVisitedPlaces(session, 'us-state')).rejects.toEqual({ kind: 'FAILURE' });
-    });
-
-    it('saveVisitedPlace rejects with { kind: "FAILURE" } when fetch rejects outright (network error)', async () => {
-      global.fetch = jest.fn().mockRejectedValue(new Error('network error'));
-
-      await expect(saveVisitedPlace(session, 'us-state', 'CA', true)).rejects.toEqual({ kind: 'FAILURE' });
-    });
-
-    it('listVisitedPlaces rejects with { kind: "FAILURE" } when the response body is malformed JSON', async () => {
+    it('classifies malformed JSON consistently for list and save operations', async () => {
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,
         status: 200,
         json: () => Promise.reject(new Error('bad json')),
       });
 
-      await expect(listVisitedPlaces(session, 'us-state')).rejects.toEqual({ kind: 'FAILURE' });
-    });
-
-    it('saveVisitedPlace rejects with { kind: "FAILURE" } when the response body is malformed JSON', async () => {
-      global.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: () => Promise.reject(new Error('bad json')),
-      });
-
-      await expect(saveVisitedPlace(session, 'us-state', 'CA', true)).rejects.toEqual({ kind: 'FAILURE' });
-    });
-
-    it('listVisitedPlaces rejects with { kind: "AUTH_ERROR" } for a 401 response', async () => {
-      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 401 });
-
-      await expect(listVisitedPlaces(session, 'us-state')).rejects.toEqual({ kind: 'AUTH_ERROR' });
-    });
-
-    it('listVisitedPlaces rejects with { kind: "AUTH_ERROR" } for a 403 response', async () => {
-      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403 });
-
-      await expect(listVisitedPlaces(session, 'us-state')).rejects.toEqual({ kind: 'AUTH_ERROR' });
-    });
-
-    it('saveVisitedPlace rejects with { kind: "AUTH_ERROR" } for a 401 response', async () => {
-      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 401 });
-
-      await expect(saveVisitedPlace(session, 'us-state', 'CA', true)).rejects.toEqual({ kind: 'AUTH_ERROR' });
-    });
-
-    it('saveVisitedPlace rejects with { kind: "AUTH_ERROR" } for a 403 response', async () => {
-      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403 });
-
-      await expect(saveVisitedPlace(session, 'us-state', 'CA', true)).rejects.toEqual({ kind: 'AUTH_ERROR' });
+      for (const operation of operations) {
+        await expect(operation()).rejects.toEqual({ kind: 'FAILURE' });
+      }
     });
   });
 

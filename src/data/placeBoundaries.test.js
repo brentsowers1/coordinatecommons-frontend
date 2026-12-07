@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 
 import geojson from './stateBoundaries.geojson.json';
-import { EXPECTED_REGION_COUNT, resolvePlaceBoundaryAtLatLng } from './placeBoundaries';
+import { resolvePlaceBoundaryAtLatLng } from './placeBoundaries';
 
 const USPS_STATE_CODES = [
   'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA',
@@ -16,9 +16,8 @@ const EXPECTED_STATE_IDS = new Set([...USPS_STATE_CODES, 'DC']);
 describe('stateBoundaries.geojson.json', () => {
   const { features } = geojson;
 
-  it('contains exactly EXPECTED_REGION_COUNT (51) features', () => {
-    expect(EXPECTED_REGION_COUNT).toBe(51);
-    expect(features.length).toBe(EXPECTED_REGION_COUNT);
+  it('contains exactly 51 features', () => {
+    expect(features).toHaveLength(51);
   });
 
   it('covers exactly the 50 USPS state codes plus DC, with none missing or extra', () => {

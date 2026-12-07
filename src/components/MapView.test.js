@@ -530,17 +530,12 @@ describe('MapView - smoke test: real Maps API objects constructed (task 12.6)', 
     ],
   };
 
-  it('constructs exactly one google.maps.Map and one google.maps.Polygon per fetched region once both loaders report ready', async () => {
+  function setUpReadyMapView() {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve(REGIONS_FIXTURE),
     });
 
-    // Stub constructors that record their calls, matching the style used
-    // in GoogleMapCanvas.test.js (Map) and StateBoundaryOverlay.test.js
-    // (Polygon): a jest.fn() constructor mock that assigns onto `this`,
-    // with just enough of a fake instance (`addListener`/`setMap`/
-    // `setOptions`) for StateBoundaryOverlay to wire up without throwing.
     const mapConstructor = jest.fn().mockImplementation(function Map(element, options) {
       this.element = element;
       this.options = options;
@@ -561,15 +556,29 @@ describe('MapView - smoke test: real Maps API objects constructed (task 12.6)', 
     };
 
     render(<MapView />);
-
     const scriptTag = getMapScriptTag();
     act(() => {
       scriptTag.onload();
     });
 
+    return { mapConstructor, polygonConstructor };
+  }
+
+  async function waitForReadyMapView() {
+    await waitFor(() => expect(screen.getByTestId('google-map-canvas')).toBeInTheDocument());
+  }
+
+  it('constructs exactly one google.maps.Map and one google.maps.Polygon per fetched region once both loaders report ready', async () => {
+    // Stub constructors that record their calls, matching the style used
+    // in GoogleMapCanvas.test.js (Map) and StateBoundaryOverlay.test.js
+    // (Polygon): a jest.fn() constructor mock that assigns onto `this`,
+    // with just enough of a fake instance (`addListener`/`setMap`/
+    // `setOptions`) for StateBoundaryOverlay to wire up without throwing.
+    const { mapConstructor, polygonConstructor } = setUpReadyMapView();
+
     // Both loaders ready: the loading indicator is gone and the map canvas
     // (and, transitively, the region overlay) has mounted.
-    await waitFor(() => expect(screen.getByTestId('google-map-canvas')).toBeInTheDocument());
+    await waitForReadyMapView();
     expect(screen.queryByTestId('map-view-loading')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
 
@@ -590,35 +599,8 @@ describe('MapView - smoke test: real Maps API objects constructed (task 12.6)', 
   // wiring, matching how this describe block already mounts the real
   // Maps API smoke-test objects rather than mocks.
   it('renders the real PlaceInfoPanel once both loaders are ready', async () => {
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(REGIONS_FIXTURE),
-    });
-
-    window.google = {
-      maps: {
-        Map: jest.fn().mockImplementation(function Map(element, options) {
-          this.element = element;
-          this.options = options;
-          this.addListener = jest.fn(() => ({ remove: jest.fn() }));
-        }),
-        Polygon: jest.fn().mockImplementation(function Polygon(options) {
-          this.options = options;
-          this.setMap = jest.fn();
-          this.setOptions = jest.fn();
-        }),
-        importLibrary: jest.fn().mockResolvedValue({}),
-      },
-    };
-
-    render(<MapView />);
-
-    const scriptTag = getMapScriptTag();
-    act(() => {
-      scriptTag.onload();
-    });
-
-    await waitFor(() => expect(screen.getByTestId('google-map-canvas')).toBeInTheDocument());
+    setUpReadyMapView();
+    await waitForReadyMapView();
 
     // The real (unmocked) PlaceInfoPanel is mounted, and since no state is
     // hovered/clicked yet, it shows its neutral placeholder test-id.
@@ -632,35 +614,8 @@ describe('MapView - smoke test: real Maps API objects constructed (task 12.6)', 
   // reasoning as the PlaceInfoPanel regression test above -- mounted for
   // real, not mocked.
   it('renders the real PlaceVisitStatusLists once both loaders are ready', async () => {
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(REGIONS_FIXTURE),
-    });
-
-    window.google = {
-      maps: {
-        Map: jest.fn().mockImplementation(function Map(element, options) {
-          this.element = element;
-          this.options = options;
-          this.addListener = jest.fn(() => ({ remove: jest.fn() }));
-        }),
-        Polygon: jest.fn().mockImplementation(function Polygon(options) {
-          this.options = options;
-          this.setMap = jest.fn();
-          this.setOptions = jest.fn();
-        }),
-        importLibrary: jest.fn().mockResolvedValue({}),
-      },
-    };
-
-    render(<MapView />);
-
-    const scriptTag = getMapScriptTag();
-    act(() => {
-      scriptTag.onload();
-    });
-
-    await waitFor(() => expect(screen.getByTestId('google-map-canvas')).toBeInTheDocument());
+    setUpReadyMapView();
+    await waitForReadyMapView();
 
     expect(screen.getByTestId('visited-states-lists')).toBeInTheDocument();
   });

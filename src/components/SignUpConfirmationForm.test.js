@@ -82,6 +82,7 @@ describe('SignUpConfirmationForm - pending state clears after submit settles (Re
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /confirm/i })).not.toBeDisabled();
     });
+    expect(onSubmit).toHaveBeenCalledWith('123456');
     expect(screen.getByLabelText(/confirmation code/i)).not.toBeDisabled();
   });
 });

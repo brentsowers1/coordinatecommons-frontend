@@ -93,20 +93,12 @@ describe('MyPlacesControl dropdown option count and literal labels (Requirement 
 // Feature: state-visit-tracker, Requirements: 13.4
 describe('MyPlacesControl closed-label and open-state indication for every option (Requirement 13.4)', () => {
   it.each(PLACE_CATEGORY_OPTIONS)(
-    'always shows the fixed "My Places" closed-state label, regardless of selectedPlaceCategory ("$placeCategory")',
+    'shows the fixed closed-state label and indicates "$placeCategory" as checked when open',
     ({ placeCategory }) => {
       setUpSharedState({ selectedPlaceCategory: placeCategory });
       render(<MyPlacesControl />);
 
       expect(screen.getByTestId('my-places-control')).toHaveTextContent('My Places');
-    }
-  );
-
-  it.each(PLACE_CATEGORY_OPTIONS)(
-    'indicates "$placeCategory" as checked (and the others as unchecked) while open, for every possible selection',
-    ({ placeCategory }) => {
-      setUpSharedState({ selectedPlaceCategory: placeCategory });
-      render(<MyPlacesControl />);
 
       fireEvent.click(screen.getByTestId('my-places-control'));
 

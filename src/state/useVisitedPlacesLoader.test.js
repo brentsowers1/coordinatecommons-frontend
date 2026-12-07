@@ -158,18 +158,6 @@ describe('useVisitedPlacesLoader - 10-second load timeout and retry (task 8.6)',
   });
 });
 
-// Arbitrary for an arbitrary "prior visitedPlaceIds map" (including the
-// empty map). `toVisitedStateIdsMap` doesn't actually take this as an
-// input (see useVisitedPlacesLoader.js: the result unconditionally
-// replaces whatever visitedPlaceIds held before, so the function doesn't
-// need the prior value as a parameter at all -- consistent with how
-// sessionHandlers.test.js's Property 2/4 tests handle this same pattern),
-// so the property below demonstrates the outcome is the same regardless of
-// this value by simply not passing it in. This reduces the property to:
-// for any list of placeIds returned by the Visit_Record_API, the resulting
-// map's keys are always exactly that list's unique values.
-const priorVisitedStateIdsArb = fc.dictionary(fc.string(), fc.constant(true));
-
 // Excludes "__proto__" (and other reserved/prototype-chain keys): a plain
 // object used as a map treats a "__proto__" key specially (it sets the
 // prototype rather than an own property), which is a JS object-literal
@@ -187,13 +175,9 @@ const returnedStateIdsArb = fc.array(
 
 describe('toVisitedStateIdsMap', () => {
   // Feature: state-visit-tracker, Property 8: Loading visited states replaces the store with exactly what the API returned
-  test('property: always yields a map whose keys are exactly the returned placeIds, with every value true, regardless of any prior visitedPlaceIds', () => {
+  test('property: always yields a map whose keys are exactly the returned placeIds, with every value true', () => {
     fc.assert(
-      fc.property(priorVisitedStateIdsArb, returnedStateIdsArb, (priorVisitedPlaceIds, placeIds) => {
-        // priorVisitedPlaceIds is generated to demonstrate the property
-        // holds "for any prior visitedPlaceIds map", but is intentionally
-        // not passed to toVisitedStateIdsMap since it unconditionally
-        // replaces the prior value rather than accepting it as input.
+      fc.property(returnedStateIdsArb, (placeIds) => {
         const result = toVisitedStateIdsMap(placeIds);
 
         const expectedKeys = new Set(placeIds);

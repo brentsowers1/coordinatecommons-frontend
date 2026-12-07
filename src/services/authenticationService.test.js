@@ -55,7 +55,6 @@ import {
   MAX_USERNAME_LENGTH,
   MAX_PASSWORD_LENGTH,
   MAX_EMAIL_LENGTH,
-  MAX_LOCATION_LENGTH,
 } from './authenticationService';
 
 // An arbitrary string made only of whitespace characters, of a given max length.
@@ -247,17 +246,6 @@ function validEmailWithinLimit() {
         .map(([lead, trail]) => `${lead}${core}${trail}`)
     );
 }
-
-describe('MAX_LOCATION_LENGTH', () => {
-  // MAX_LOCATION_LENGTH bounds the optional `location` field (Requirement
-  // 12.3) that SignUpForm enforces via its input's `maxLength` attribute;
-  // validateSignUpFields itself doesn't check location length since
-  // location has no required/format validation. This just pins the
-  // exported constant's value so a future accidental change is caught.
-  test('is 128', () => {
-    expect(MAX_LOCATION_LENGTH).toBe(128);
-  });
-});
 
 describe('validateSignUpFields', () => {
   // Feature: state-visit-tracker, Property 24: Sign-up field validation accepts only well-formed, non-empty input

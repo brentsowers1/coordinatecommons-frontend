@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 
-import { GoogleMapCanvas, INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM } from './GoogleMapCanvas';
+import { GoogleMapCanvas } from './GoogleMapCanvas';
 
 // Feature: state-visit-tracker, Task 12.4: fixed initial viewport (Requirement 3.1)
 describe('GoogleMapCanvas - fixed initial viewport', () => {
@@ -29,8 +29,8 @@ describe('GoogleMapCanvas - fixed initial viewport', () => {
 
     const [element, options] = mapConstructor.mock.calls[0];
     expect(element).toBe(screen.getByTestId('google-map-canvas'));
-    expect(options.center).toEqual(INITIAL_MAP_CENTER);
-    expect(options.zoom).toBe(INITIAL_MAP_ZOOM);
+    expect(options.center).toEqual({ lat: 44, lng: -100 });
+    expect(options.zoom).toBe(3);
 
     expect(onMapReadyMock).toHaveBeenCalledTimes(1);
     const constructedInstance = mapConstructor.mock.instances[0];

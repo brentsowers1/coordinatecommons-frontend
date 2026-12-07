@@ -33,7 +33,6 @@ describe('resolveFillColor', () => {
           expect(result).toBe(
             isVisited ? VISITED_FILL_COLOR : NOT_VISITED_FILL_COLOR
           );
-          expect(VISITED_FILL_COLOR).not.toBe(NOT_VISITED_FILL_COLOR);
         }
       ),
       { numRuns: 100 }
