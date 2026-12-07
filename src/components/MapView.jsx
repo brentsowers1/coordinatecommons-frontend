@@ -149,10 +149,13 @@ export function MapView({ onRequestLogin, onRequestSignUp, publicUsername } = {}
   // Counties require level 5 detail. Enforce that minimum while counties
   // are selected, then restore the normal map minimum for other categories.
   React.useEffect(() => {
-    setMapMinimumZoomForCategory(mapInstance, isCounty);
+    // Focus first: raising `minZoom` makes Google Maps clamp the zoom to the
+    // new minimum right away, after which the map no longer looks "too wide"
+    // and would stay centered wherever the previous category left it.
     if (isCounty) {
       focusCountyMapAtMinimumZoom(mapInstance);
     }
+    setMapMinimumZoomForCategory(mapInstance, isCounty);
   }, [isCounty, mapInstance]);
 
   const staticMapLoading =

@@ -236,9 +236,9 @@ test.describe('toggling a visited state persists through the real Visit_Record_A
     expect(sharePath).toBe(`/places/${encodeURIComponent(username)}/us-state`);
 
     await page.getByTestId('nav-logout-link').click();
-    // Signed-in chrome is gone. My Page has no login prompt of its own, so
-    // the top nav disappearing is the signed-out signal here.
-    await expect(page.getByTestId('top-nav')).toHaveCount(0);
+    // The top nav stays for signed-out visitors but offers Log in, not Log out.
+    await expect(page.getByTestId('nav-login-link')).toBeVisible();
+    await expect(page.getByTestId('nav-logout-link')).toHaveCount(0);
 
     const userLookupResponsePromise = page.waitForResponse((response) =>
       response.url().includes('/user-attribute-public?')

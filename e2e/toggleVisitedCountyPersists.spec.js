@@ -9,7 +9,7 @@
 //    signed-out visitor can open the county editor (`/places/my/us-county`)
 //    and mark counties locally, so this block runs the whole map-behavior
 //    surface: it zooms through several quality buckets, pans beyond the
-//    API's buffered coverage, crosses the zoom-5 minimum, and after each
+//    API's buffered coverage, stops at the zoom-5 minimum, and after each
 //    step compares what is painted on the real map against the API's own
 //    geometry (see countyMapHelpers.js): the thin county borders and the
 //    thick state outline must lie where the API says they do, hovering must
@@ -40,7 +40,6 @@ const {
   logIn,
   readMyPageVisitedCount,
   openMyPage,
-  openHome,
   selectPlaceCategory,
   assertSharedLinkLookupWorks,
   navigateWithinApp,
@@ -50,7 +49,6 @@ const {
   trackCountyResponses,
   loadedResponsesForBucket,
   waitForCountyResponse,
-  countOpaqueDarkPixels,
   findCountyAt,
   dragMap,
   zoomMapTo,
@@ -249,18 +247,19 @@ test.describe('county borders while zooming and panning', () => {
     await expectCountyListsShow(page, false);
     await expectPolygonColor(page, targetAfterPanBack, NOT_VISITED_FILL_COLOR);
 
-    // --- Below the county minimum zoom: no borders at all ----------------
-    await zoomMapTo(page, 4, await mapCenter(page));
-    await expect(page.getByTestId('county-zoom-prompt')).toBeVisible({ timeout: 10_000 });
-    await expect.poll(() => countOpaqueDarkPixels(page), {
-      timeout: 15_000,
-      message: 'all county and state borders to be cleared below zoom 5',
-    }).toBe(0);
-
-    // --- Back to zoom 5: prompt gone, every border drawn again ------------
+    // --- The county map cannot be zoomed out below zoom 5 ----------------
     await zoomMapTo(page, 5, await mapCenter(page));
-    await expect(page.getByTestId('county-zoom-prompt')).not.toBeVisible({ timeout: 10_000 });
-    await expectCountyBordersPainted(page, entries, { label: 'after returning to zoom 5' });
+    const centerAtMinimum = await mapCenter(page);
+    await page.mouse.move(centerAtMinimum.x, centerAtMinimum.y);
+    for (let notch = 0; notch < 3; notch += 1) {
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0, 120);
+      await page.keyboard.up('Control');
+      await page.waitForTimeout(700);
+    }
+    expect((await readMapView(page)).zoom).toBe(5);
+    await expect(page.getByTestId('county-zoom-prompt')).not.toBeVisible();
+    await expectCountyBordersPainted(page, entries, { label: 'after trying to zoom out below 5' });
 
     // --- Every request the app made was answered successfully -------------
     const statuses = entries.map((entry) => entry.status);
@@ -334,8 +333,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
     await openMyPage(page);
     const baselineCountyCount = await readMyPageVisitedCount(page, 'us-county');
     const baselineStateRowCount = await readMyPageCountyStateVisited(page, TARGET_COUNTY.stateId);
-    await openHome(page);
-    await settleCountyMapAtWorkingZoom(page, entries);
+    await openCountyMapAtWorkingZoom(page, entries);
 
     // --- Step 1: mark the county -----------------------------------------
     target = await targetCountyPosition(page);
@@ -422,8 +420,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
     }
 
     // --- Step 4: unmark the county ----------------------------------------
-    await openHome(page);
-    await settleCountyMapAtWorkingZoom(page, entries);
+    await openCountyMapAtWorkingZoom(page, entries);
     target = await targetCountyPosition(page);
     await page.mouse.click(target.x, target.y);
     await expect(page.getByTestId('state-info-panel-content')).toHaveText(expectedInfoPanelText(false));

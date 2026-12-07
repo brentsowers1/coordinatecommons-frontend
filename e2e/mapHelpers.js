@@ -214,12 +214,33 @@ function isMatchingFillColor(actualHexColor, expectedHexColor) {
  * not synchronous with other UI updates such as the info panel text.
  */
 async function expectPolygonColor(page, { x, y }, expectedColor) {
-  await expect
-    .poll(async () => isMatchingFillColor(await getPolygonFillColorAtPoint(page, x, y), expectedColor), {
-      timeout: 10_000,
-      message: `fill color at (${Math.round(x)}, ${Math.round(y)}) to be ${expectedColor}`,
-    })
-    .toBe(true);
+  let lastColor = null;
+  try {
+    await expect
+      .poll(
+        async () => {
+          lastColor = await getPolygonFillColorAtPoint(page, x, y);
+          return isMatchingFillColor(lastColor, expectedColor);
+        },
+        {
+          timeout: 10_000,
+          message: `fill color at (${Math.round(x)}, ${Math.round(y)}) to be ${expectedColor}`,
+        }
+      )
+      .toBe(true);
+  } catch (error) {
+    // Say what was actually painted, to tell "still the other color" from
+    // "no canvas at this point" (null).
+    error.message += `\nLast sampled color: ${lastColor}`;
+    // Google shows this dialog (and stops painting overlays) when it
+    // rejects the map load, e.g. OverQuotaMapError for the API key.
+    if ((await page.locator('.gm-err-container').count()) > 0) {
+      error.message +=
+        '\nGoogle Maps is showing "This page can\'t load Google Maps correctly." ' +
+        "That is a problem with the Maps API key's quota or billing, not with this test.";
+    }
+    throw error;
+  }
 }
 
 /**
@@ -236,8 +257,7 @@ async function waitForMapReady(page) {
 
 /**
  * Logs in via the real UI. A signed-out visitor reaches the login form
- * through the login-prompt banner (the top nav only renders for signed-in
- * users). A same-tab reload may restore the Cognito session from
+ * through the login-prompt banner (the top nav's Log in link also works). A same-tab reload may restore the Cognito session from
  * sessionStorage, in which case pass `reusePersistedSession` to assert the
  * restored session instead of submitting the form again. Waits for the map
  * to reach its ready state afterward.
@@ -309,18 +329,19 @@ async function openMyPage(page) {
   await expect(page.getByTestId('my-page')).toBeVisible();
 }
 
-/** Returns to the map from the top nav and waits for it to be ready. */
-async function openHome(page) {
-  await page.getByTestId('nav-home-link').click();
-  await expect(page).toHaveURL(/\/?$/);
+/** Selects a place category's map from the top nav and waits for it to be ready. */
+async function selectPlaceCategory(page, placeCategory) {
+  await page.getByTestId(`nav-${placeCategory}-link`).click();
+  await expect(page.getByTestId(`nav-${placeCategory}-link`)).toHaveAttribute('aria-current', 'page');
   await waitForMapReady(page);
 }
 
-/** Selects a place category from the top nav's My Places dropdown. */
-async function selectPlaceCategory(page, placeCategory) {
-  await page.getByTestId('my-places-control').click();
-  await page.getByTestId(`my-places-option-${placeCategory}`).click();
-  await waitForMapReady(page);
+/**
+ * Returns to the US states map from the top nav (the top nav has no separate
+ * home link; the root URL shows the same US states map).
+ */
+async function openHome(page) {
+  await selectPlaceCategory(page, 'us-state');
 }
 
 /**
