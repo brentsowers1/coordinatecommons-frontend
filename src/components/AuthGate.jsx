@@ -10,7 +10,11 @@
 // viewport and caused a horizontal scroll.
 import React from 'react';
 import { useSelectedPlaceCategory, useSession } from '../state/sharedState';
-import { getSessionGeneration, useSessionActions } from '../state/session';
+import {
+  getSessionGeneration,
+  SessionActionsProvider,
+  useSessionActionCommand,
+} from '../state/session';
 import { restoreSession } from '../services/authenticationService';
 import { parsePath, pathForRoute } from '../routing/routes';
 import { TopNav } from './TopNav';
@@ -35,7 +39,7 @@ function SessionRestore({ onRestore }) {
   const [session] = useSession();
   const sessionRef = React.useRef(session);
   sessionRef.current = session;
-  const { startSession } = useSessionActions();
+  const { startSession } = useSessionActionCommand();
   const startSessionRef = React.useRef(startSession);
   startSessionRef.current = startSession;
   const onRestoreRef = React.useRef(onRestore);
@@ -129,7 +133,11 @@ export function AuthGate() {
 
   // A category in the URL selects that category, including after Back/Forward.
   React.useEffect(() => {
-    if (route.page === 'editor' || (route.page === 'map' && route.placeCategory)) {
+    if (
+      route.page === 'editor' ||
+      route.page === 'shared' ||
+      (route.page === 'map' && route.placeCategory)
+    ) {
       setSelectedPlaceCategory(route.placeCategory);
     }
   }, [route.page, route.placeCategory, setSelectedPlaceCategory]);
@@ -196,7 +204,7 @@ export function AuthGate() {
   }
 
   return (
-    <>
+    <SessionActionsProvider>
       <SessionRestore onRestore={handleSessionRestored} />
       <header className="container site-header" ref={headerRef}>
         <TopNav
@@ -211,6 +219,6 @@ export function AuthGate() {
         <ToastErrorBanner />
         {page}
       </main>
-    </>
+    </SessionActionsProvider>
   );
 }

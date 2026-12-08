@@ -10,43 +10,18 @@
 //   submitLabel (optional, default 'Confirm')
 
 import React from 'react';
+import { useAsyncFormSubmit } from './useAsyncFormSubmit';
 
 export function SignUpConfirmationForm({ onSubmit, errorMessage = null, submitLabel = 'Confirm' }) {
   const [code, setCode] = React.useState('');
-  const [validationMessage, setValidationMessage] = React.useState(null);
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
-
-  // Guards against calling setIsSubmitting after unmount. The effect must set
-  // it back to `true`: StrictMode's development mount, cleanup, re-mount cycle
-  // runs the cleanup once, and the useRef initializer does not run again, so
-  // without the reset the form would stay disabled after a rejected code.
-  const isMountedRef = React.useRef(true);
-  React.useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
-  function handleSubmit(event) {
-    event.preventDefault();
-
-    if (code.trim().length === 0) {
-      setValidationMessage('Enter the confirmation code sent to your email.');
-      return;
-    }
-
-    setValidationMessage(null);
-    setIsSubmitting(true);
-
-    Promise.resolve(onSubmit(code)).finally(() => {
-      if (isMountedRef.current) {
-        setIsSubmitting(false);
-      }
-    });
-  }
-
-  const displayedMessage = validationMessage || errorMessage;
+  const { handleSubmit, isSubmitting, displayedMessage } = useAsyncFormSubmit({
+    validate: () => ({
+      valid: code.trim().length > 0,
+      message: 'Enter the confirmation code sent to your email.',
+    }),
+    onSubmit: () => onSubmit(code),
+    errorMessage,
+  });
 
   return (
     <form onSubmit={handleSubmit} noValidate>

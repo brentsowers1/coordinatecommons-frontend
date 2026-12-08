@@ -1,5 +1,3 @@
-import React from 'react';
-import { useSelectedPlaceCategory } from '../state/sharedState';
 import { MapPage } from './MapPage';
 
 /**
@@ -11,11 +9,6 @@ import { MapPage } from './MapPage';
  * @param {() => void} [props.onRequestLogin]
  * @param {() => void} [props.onRequestSignUp]
  */
-export function PlaceEditorPage({ placeCategory, onRequestLogin, onRequestSignUp }) {
-  const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-  React.useLayoutEffect(() => {
-    setSelectedPlaceCategory(placeCategory);
-  }, [placeCategory, setSelectedPlaceCategory]);
-
+export function PlaceEditorPage({ onRequestLogin, onRequestSignUp }) {
   return <MapPage onRequestLogin={onRequestLogin} onRequestSignUp={onRequestSignUp} />;
 }

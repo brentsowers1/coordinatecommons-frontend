@@ -67,12 +67,19 @@ function loadPageWithGuestMap(map) {
       React: require('react'),
       createRoot: require('react-dom/client').createRoot,
       PlaceBoundaryOverlay: require('./PlaceBoundaryOverlay').PlaceBoundaryOverlay,
+      SessionActionsProvider: require('../state/session').SessionActionsProvider,
       usePlaceVisitToggle: require('../state/visitedPlaces').usePlaceVisitToggle,
       useVisitedPlaceIdsByCategory: require('../state/sharedState').useVisitedPlaceIdsByCategory,
     };
   });
-  const { React, createRoot, PlaceBoundaryOverlay, usePlaceVisitToggle, useVisitedPlaceIdsByCategory } =
-    modules;
+  const {
+    React,
+    createRoot,
+    PlaceBoundaryOverlay,
+    SessionActionsProvider,
+    usePlaceVisitToggle,
+    useVisitedPlaceIdsByCategory,
+  } = modules;
 
   function GuestStateMap() {
     const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
@@ -86,7 +93,15 @@ function loadPageWithGuestMap(map) {
   }
 
   const root = createRoot(document.createElement('div'));
-  React.act(() => root.render(React.createElement(GuestStateMap)));
+  React.act(() =>
+    root.render(
+      React.createElement(
+        SessionActionsProvider,
+        null,
+        React.createElement(GuestStateMap)
+      )
+    )
+  );
   return {
     click: (placeId) => React.act(() => map.click(placeId)),
     unload: () => React.act(() => root.unmount()),

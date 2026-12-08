@@ -1,5 +1,3 @@
-import React from 'react';
-import { useSelectedPlaceCategory } from '../state/sharedState';
 import { getPlaceCategory } from '../data/placeCategories';
 import { MapPage } from './MapPage';
 
@@ -21,11 +19,6 @@ export function PublicPlacesPage({
   onRequestLogin = () => {},
   onRequestSignUp = () => {},
 }) {
-  const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-  React.useLayoutEffect(() => {
-    setSelectedPlaceCategory(placeCategory);
-  }, [placeCategory, setSelectedPlaceCategory]);
-
   function handleLoginClick(event) {
     event.preventDefault();
     onRequestLogin();

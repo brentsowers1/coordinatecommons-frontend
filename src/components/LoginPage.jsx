@@ -6,7 +6,7 @@ import { LoginForm } from './LoginForm';
 import { login } from '../services/authenticationService';
 import { saveUserAttributes } from '../services/visitRecordApiClient';
 import { useGuestTransferNotice } from '../state/sharedState';
-import { useSessionActions } from '../state/session';
+import { useSessionActionCommand } from '../state/session';
 import {
   discardGuestMarksUnlessSignUpPending,
   hasPendingGuestTransferFor,
@@ -24,7 +24,7 @@ const TRANSFER_PROGRESS_MESSAGE = 'Saving the places you marked to your new acco
  *   after a sign-up is confirmed.
  */
 export function LoginPage({ onRequestSignUp, successMessage = null } = {}) {
-  const { startSession } = useSessionActions();
+  const { startSession } = useSessionActionCommand();
   const [, setGuestTransferNotice] = useGuestTransferNotice();
   const [errorMessage, setErrorMessage] = React.useState(null);
   const [progressMessage, setProgressMessage] = React.useState(null);

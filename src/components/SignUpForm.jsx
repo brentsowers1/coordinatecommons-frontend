@@ -15,6 +15,7 @@
 
 import React from 'react';
 import { validateSignUpFields, MAX_LOCATION_LENGTH } from '../services/authenticationService';
+import { useAsyncFormSubmit } from './useAsyncFormSubmit';
 
 export const PASSWORD_REQUIREMENTS_MESSAGE =
   'Password must be at least 12 characters and include an uppercase letter, a lowercase letter, a number, and a symbol.';
@@ -46,38 +47,16 @@ export function SignUpForm({ onSubmit, errorMessage = null, submitLabel = 'Sign 
   const [location, setLocation] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
-  const [validationMessage, setValidationMessage] = React.useState(null);
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
-
-  // Guards against setting state after unmount if `onSubmit`'s promise
-  // settles post-unmount (e.g. the parent has already navigated away).
-  const isMountedRef = React.useRef(true);
-  React.useEffect(() => {
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
-  function handleSubmit(event) {
-    event.preventDefault();
-
-    const validation = validateSignUpFields(username, email, password, confirmPassword);
-    if (!validation.valid) {
-      setValidationMessage(messageForValidationReason(validation.reason));
-      return;
-    }
-
-    setValidationMessage(null);
-    setIsSubmitting(true);
-
-    Promise.resolve(onSubmit(username, email, password, location)).finally(() => {
-      if (isMountedRef.current) {
-        setIsSubmitting(false);
-      }
-    });
-  }
-
-  const displayedMessage = validationMessage || errorMessage;
+  const { handleSubmit, isSubmitting, displayedMessage } = useAsyncFormSubmit({
+    validate: () => {
+      const validation = validateSignUpFields(username, email, password, confirmPassword);
+      return validation.valid
+        ? validation
+        : { ...validation, message: messageForValidationReason(validation.reason) };
+    },
+    onSubmit: () => onSubmit(username, email, password, location),
+    errorMessage,
+  });
 
   return (
     <form onSubmit={handleSubmit} noValidate>

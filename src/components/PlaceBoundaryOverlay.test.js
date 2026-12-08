@@ -20,6 +20,7 @@ function featureCollectionOf(...placeIds) {
 function createFakeMap() {
   const listeners = {};
   const features = [];
+  const overrides = new Map();
   const data = {
     addGeoJson: jest.fn(({ features: added }) => {
       const created = added.map(({ properties }) => ({
@@ -30,21 +31,29 @@ function createFakeMap() {
     }),
     remove: jest.fn((feature) => features.splice(features.indexOf(feature), 1)),
     setStyle: jest.fn(),
-    overrideStyle: jest.fn(),
-    revertStyle: jest.fn(),
+    overrideStyle: jest.fn((feature, style) => overrides.set(feature, style)),
+    revertStyle: jest.fn((feature) => {
+      if (feature) {
+        overrides.delete(feature);
+      } else {
+        overrides.clear();
+      }
+    }),
     addListener: jest.fn((eventName, handler) => {
       listeners[eventName] = handler;
       return { remove: () => delete listeners[eventName] };
     }),
   };
+  const fillColorOf = (placeId) => {
+    const feature = features.find((candidate) => candidate.getProperty('placeId') === placeId);
+    const style = data.setStyle.mock.calls.at(-1)[0];
+    return (overrides.get(feature) || style(feature)).fillColor;
+  };
   return {
     map: { data },
     features,
     placeIds: () => features.map((feature) => feature.getProperty('placeId')),
-    fillColorOf: (placeId) => {
-      const style = data.setStyle.mock.calls.at(-1)[0];
-      return style({ getProperty: () => placeId }).fillColor;
-    },
+    fillColorOf,
     trigger: (eventName, feature) => act(() => listeners[eventName]({ feature })),
   };
 }

@@ -3,7 +3,7 @@
 // normal click navigates within the app instead.
 import { useSession } from '../state/sharedState';
 import { NAVIGATION_PLACE_CATEGORIES, getPlaceCategory } from '../data/placeCategories';
-import { useSessionActions } from '../state/session';
+import { useSessionActionCommand } from '../state/session';
 
 const NAVIGATION_LINKS = NAVIGATION_PLACE_CATEGORIES.map(getPlaceCategory);
 
@@ -22,7 +22,7 @@ export function TopNav({
   onRequestLogin,
 }) {
   const [session] = useSession();
-  const { endSession } = useSessionActions();
+  const { endSession } = useSessionActionCommand();
 
   function handleLoginClick(event) {
     event.preventDefault();

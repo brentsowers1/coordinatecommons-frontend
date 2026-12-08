@@ -70,6 +70,8 @@ export function PlaceBoundaryOverlay({
   // The listeners are registered once per map and read the latest props here.
   const latestPropsRef = React.useRef(null);
   latestPropsRef.current = { hoveredStyle, onPlaceClick, readOnly, isHoverCapable };
+  const latestVisitedPlaceIdsRef = React.useRef(visitedPlaceIds);
+  const featuresByPlaceIdRef = React.useRef(new Map());
 
   React.useEffect(() => {
     if (!hasDataLayer(map)) {
@@ -115,17 +117,64 @@ export function PlaceBoundaryOverlay({
     if (!hasDataLayer(map) || !featureCollection) {
       return undefined;
     }
+    map.data.revertStyle();
     const features = map.data.addGeoJson(featureCollection);
-    return () => features.forEach((feature) => map.data.remove(feature));
+    const featuresByPlaceId = featuresByPlaceIdRef.current;
+    features.forEach((feature) => {
+      featuresByPlaceId.set(feature.getProperty('placeId'), feature);
+    });
+
+    return () => {
+      map.data.revertStyle();
+      features.forEach((feature) => {
+        featuresByPlaceId.delete(feature.getProperty('placeId'));
+        map.data.remove(feature);
+      });
+    };
   }, [map, featureCollection]);
 
+  // Install the base style once. The callback reads the latest visited IDs so
+  // adding a new feature does not require rebuilding the whole layer.
   React.useEffect(() => {
     if (hasDataLayer(map)) {
       map.data.setStyle((feature) => ({
         ...BOUNDARY_STYLE,
-        fillColor: resolveFillColor(feature.getProperty('placeId'), visitedPlaceIds),
+        fillColor: resolveFillColor(
+          feature.getProperty('placeId'),
+          latestVisitedPlaceIdsRef.current
+        ),
       }));
     }
+  }, [map]);
+
+  React.useEffect(() => {
+    if (!hasDataLayer(map)) {
+      latestVisitedPlaceIdsRef.current = visitedPlaceIds;
+      return;
+    }
+
+    const previousVisitedPlaceIds = latestVisitedPlaceIdsRef.current || {};
+    const nextVisitedPlaceIds = visitedPlaceIds || {};
+    const changedPlaceIds = new Set([
+      ...Object.keys(previousVisitedPlaceIds),
+      ...Object.keys(nextVisitedPlaceIds),
+    ]);
+
+    changedPlaceIds.forEach((placeId) => {
+      const wasVisited = Object.prototype.hasOwnProperty.call(previousVisitedPlaceIds, placeId);
+      const isVisited = Object.prototype.hasOwnProperty.call(nextVisitedPlaceIds, placeId);
+      if (wasVisited === isVisited) {
+        return;
+      }
+      const feature = featuresByPlaceIdRef.current.get(placeId);
+      if (feature) {
+        map.data.overrideStyle(feature, {
+          fillColor: resolveFillColor(placeId, nextVisitedPlaceIds),
+        });
+      }
+    });
+
+    latestVisitedPlaceIdsRef.current = visitedPlaceIds;
   }, [map, visitedPlaceIds]);
 
   return null;

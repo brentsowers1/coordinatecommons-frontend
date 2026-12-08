@@ -13,6 +13,7 @@
 
 import React from 'react';
 import { validateCredentials } from '../services/authenticationService';
+import { useAsyncFormSubmit } from './useAsyncFormSubmit';
 
 /** Maps a validateCredentials() rejection reason to user-facing copy. */
 function messageForValidationReason(reason) {
@@ -32,38 +33,16 @@ function messageForValidationReason(reason) {
 export function LoginForm({ onSubmit, errorMessage = null, submitLabel = 'Log in' }) {
   const [username, setUsername] = React.useState('');
   const [password, setPassword] = React.useState('');
-  const [validationMessage, setValidationMessage] = React.useState(null);
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
-
-  // Guards against setting state after unmount if `onSubmit`'s promise
-  // settles post-unmount (e.g. the parent has already navigated away).
-  const isMountedRef = React.useRef(true);
-  React.useEffect(() => {
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
-  function handleSubmit(event) {
-    event.preventDefault();
-
-    const validation = validateCredentials(username, password);
-    if (!validation.valid) {
-      setValidationMessage(messageForValidationReason(validation.reason));
-      return;
-    }
-
-    setValidationMessage(null);
-    setIsSubmitting(true);
-
-    Promise.resolve(onSubmit(username, password)).finally(() => {
-      if (isMountedRef.current) {
-        setIsSubmitting(false);
-      }
-    });
-  }
-
-  const displayedMessage = validationMessage || errorMessage;
+  const { handleSubmit, isSubmitting, displayedMessage } = useAsyncFormSubmit({
+    validate: () => {
+      const validation = validateCredentials(username, password);
+      return validation.valid
+        ? validation
+        : { ...validation, message: messageForValidationReason(validation.reason) };
+    },
+    onSubmit: () => onSubmit(username, password),
+    errorMessage,
+  });
 
   return (
     <form onSubmit={handleSubmit} noValidate>

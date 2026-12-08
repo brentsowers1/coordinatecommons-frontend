@@ -1,11 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 
-const mockSetSelectedPlaceCategory = jest.fn();
-
-jest.mock('../state/sharedState', () => ({
-  useSelectedPlaceCategory: () => ['us-state', mockSetSelectedPlaceCategory],
-}));
-
 jest.mock('./MapPage', () => ({
   MapPage: ({ publicUsername }) => (
     <div data-testid="mock-public-map-page">{publicUsername}</div>
@@ -15,14 +9,9 @@ jest.mock('./MapPage', () => ({
 import { PublicPlacesPage } from './PublicPlacesPage';
 
 describe('PublicPlacesPage', () => {
-  beforeEach(() => {
-    mockSetSelectedPlaceCategory.mockClear();
-  });
-
-  it('selects the URL category and names the public owner and place type in the heading', () => {
+  it('names the public owner and place type in the heading', () => {
     render(<PublicPlacesPage username="alice" placeCategory="canada-state" />);
 
-    expect(mockSetSelectedPlaceCategory).toHaveBeenCalledWith('canada-state');
     expect(
       screen.getByRole('heading', { name: "alice's visited Canadian Provinces" })
     ).toBeInTheDocument();

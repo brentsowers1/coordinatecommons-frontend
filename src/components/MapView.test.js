@@ -15,6 +15,7 @@ import {
 } from './MapView';
 import { GOOGLE_MAPS_SCRIPT_ID, useGoogleMapsLoader } from './useGoogleMapsLoader';
 import { HOVERED_COUNTY_STYLE } from './PlaceBoundaryOverlay';
+import { SessionActionsProvider } from '../state/session';
 import { NOT_VISITED_FILL_COLOR, VISITED_FILL_COLOR } from './resolveFillColor';
 import { clearPlaceBoundariesCache } from '../data/placeBoundaries';
 import { emptyPlaceIdsByCategory } from '../data/placeCategories';
@@ -173,10 +174,14 @@ async function finishMapScriptLoad() {
   });
 }
 
+function renderMapView(element) {
+  return render(<SessionActionsProvider>{element}</SessionActionsProvider>);
+}
+
 /** Renders MapView with the Maps API ready and the boundary data loaded. */
 async function renderReadyMapView(props = {}) {
   const maps = installGoogleMaps();
-  render(<MapView {...props} />);
+  renderMapView(<MapView {...props} />);
   await finishMapScriptLoad();
   await waitFor(() => expect(screen.queryByTestId('map-view-loading')).toBeNull());
   return maps.Map.mock.results[0].value;
@@ -244,7 +249,7 @@ describe('MapView - Maps script', () => {
   it('shows only the loading indicator and the login prompt until the script is ready', () => {
     installGoogleMaps();
     const onRequestLogin = jest.fn();
-    render(<MapView onRequestLogin={onRequestLogin} />);
+    renderMapView(<MapView onRequestLogin={onRequestLogin} />);
 
     expect(screen.getByTestId('map-view-loading')).toHaveTextContent(/Loading map/);
     expect(screen.queryByTestId('google-map-canvas')).toBeNull();
@@ -253,7 +258,7 @@ describe('MapView - Maps script', () => {
   });
 
   it('shows the map error when the script fails, and retry injects a new script tag', () => {
-    render(<MapView />);
+    renderMapView(<MapView />);
     const firstTag = mapScriptTag();
     act(() => firstTag.onerror());
 
@@ -274,7 +279,7 @@ describe('MapView - Maps script', () => {
       .mockRejectedValueOnce(new Error('blocked'))
       .mockResolvedValueOnce({});
     installGoogleMaps({ importLibrary });
-    render(<MapView />);
+    renderMapView(<MapView />);
     const tag = mapScriptTag();
     await finishMapScriptLoad();
     expect(screen.getByTestId('map-view-error')).toHaveTextContent('The map failed to load.');
@@ -297,7 +302,7 @@ describe('MapView - boundary data', () => {
         })
     );
     const maps = installGoogleMaps();
-    render(<MapView />);
+    renderMapView(<MapView />);
     await finishMapScriptLoad();
     const map = maps.Map.mock.results[0].value;
 
@@ -318,7 +323,7 @@ describe('MapView - boundary data', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(okResponse(STATE_GEOJSON));
     const maps = installGoogleMaps();
-    render(<MapView />);
+    renderMapView(<MapView />);
     await finishMapScriptLoad();
     const map = maps.Map.mock.results[0].value;
 

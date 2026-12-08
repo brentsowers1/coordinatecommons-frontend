@@ -7,7 +7,7 @@
  * @param {Object.<string, boolean>} visitedPlaceIds
  * @returns {{ visited: import('../data/placeBoundaries').PlaceBoundary[], notVisited: import('../data/placeBoundaries').PlaceBoundary[] }}
  */
-export function partitionPlaceBoundariesByVisited(placeBoundaries, visitedPlaceIds) {
+function partitionPlaceBoundaries(placeBoundaries, visitedPlaceIds, sortResults) {
   const visited = [];
   const notVisited = [];
 
@@ -23,8 +23,18 @@ export function partitionPlaceBoundariesByVisited(placeBoundaries, visitedPlaceI
     }
   }
 
-  visited.sort((a, b) => a.name.localeCompare(b.name));
-  notVisited.sort((a, b) => a.name.localeCompare(b.name));
+  if (sortResults) {
+    visited.sort((a, b) => a.name.localeCompare(b.name));
+    notVisited.sort((a, b) => a.name.localeCompare(b.name));
+  }
 
   return { visited, notVisited };
+}
+
+export function partitionPlaceBoundariesByVisited(placeBoundaries, visitedPlaceIds) {
+  return partitionPlaceBoundaries(placeBoundaries, visitedPlaceIds, true);
+}
+
+export function partitionSortedPlaceBoundariesByVisited(placeBoundaries, visitedPlaceIds) {
+  return partitionPlaceBoundaries(placeBoundaries, visitedPlaceIds, false);
 }

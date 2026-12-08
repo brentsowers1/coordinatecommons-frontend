@@ -61,16 +61,17 @@ function DisabledShareLink({ placeCategory }) {
  * One category's row. Totals are static (see placeCategories.js), so only
  * the visited places are loaded.
  */
-function CategorySummary({ definition, username, onNavigateToEditor }) {
+function CategorySummary({
+  definition,
+  username,
+  onNavigateToEditor,
+  status,
+  visitedPlaceIds,
+}) {
   const [copied, setCopied] = React.useState(false);
-  const { status } = useVisitedPlacesLoader(definition.placeCategory);
-  const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   const isReady = status === 'ready';
   const hasError = status === 'error';
-  const visitedCount = countVisitedPlaces(
-    definition.placeCategory,
-    visitedPlaceIdsByCategory[definition.placeCategory]
-  );
+  const visitedCount = countVisitedPlaces(definition.placeCategory, visitedPlaceIds);
 
   function handleEditClick(event) {
     event.preventDefault();
@@ -155,13 +156,13 @@ function CategorySummary({ definition, username, onNavigateToEditor }) {
   );
 }
 
+const MemoizedCategorySummary = React.memo(CategorySummary);
+
 /**
  * Visited counties by state. A county ID's first two digits identify its
  * state and the per-state totals are static, so no county geometry is loaded.
  */
-function CountyStateBreakdown() {
-  const { status } = useVisitedPlacesLoader('us-county');
-  const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
+function CountyStateBreakdown({ status, visitedPlaceIds }) {
   if (status === 'loading') {
     return <p role="status" data-testid="my-page-county-states-loading">Loading counties by state&hellip;</p>;
   }
@@ -169,7 +170,7 @@ function CountyStateBreakdown() {
     return <p role="alert" data-testid="my-page-county-states-error">Counties by state are unavailable.</p>;
   }
 
-  const rows = computeCountyStateBreakdown(visitedPlaceIdsByCategory['us-county']);
+  const rows = computeCountyStateBreakdown(visitedPlaceIds);
 
   return (
     <table className="sticky-header-table" data-testid="my-page-county-states">
@@ -211,6 +212,17 @@ export function MyPage({
   onRequestSignUp = () => {},
 }) {
   const [session] = useSession();
+  const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
+  const usStateLoader = useVisitedPlacesLoader('us-state');
+  const usCountyLoader = useVisitedPlacesLoader('us-county');
+  const canadaStateLoader = useVisitedPlacesLoader('canada-state');
+  const countryLoader = useVisitedPlacesLoader('country');
+  const loadStatusByCategory = {
+    'us-state': usStateLoader.status,
+    'us-county': usCountyLoader.status,
+    'canada-state': canadaStateLoader.status,
+    country: countryLoader.status,
+  };
 
   return (
     <section data-testid="my-page">
@@ -231,16 +243,21 @@ export function MyPage({
         </thead>
         <tbody>
           {PLACE_CATEGORY_DEFINITIONS.map((definition) => (
-            <CategorySummary
+            <MemoizedCategorySummary
               key={definition.placeCategory}
               definition={definition}
               username={session && session.username}
               onNavigateToEditor={onNavigateToEditor}
+              status={loadStatusByCategory[definition.placeCategory]}
+              visitedPlaceIds={visitedPlaceIdsByCategory[definition.placeCategory]}
             />
           ))}
         </tbody>
       </table>
-      <CountyStateBreakdown />
+      <CountyStateBreakdown
+        status={loadStatusByCategory['us-county']}
+        visitedPlaceIds={visitedPlaceIdsByCategory['us-county']}
+      />
     </section>
   );
 }

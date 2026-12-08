@@ -89,3 +89,22 @@ export function useSessionActions() {
     setVisitedPlacesLoadStatus,
   ]);
 }
+
+const SessionActionsContext = React.createContext(null);
+
+/**
+ * Owns the shared-store subscriptions required to perform session transitions.
+ * Consumers receive stable commands without subscribing to every store reset.
+ */
+export function SessionActionsProvider({ children }) {
+  const actions = useSessionActions();
+  return React.createElement(SessionActionsContext.Provider, { value: actions }, children);
+}
+
+export function useSessionActionCommand() {
+  const actions = React.useContext(SessionActionsContext);
+  if (!actions) {
+    throw new Error('useSessionActionCommand must be used within SessionActionsProvider');
+  }
+  return actions;
+}

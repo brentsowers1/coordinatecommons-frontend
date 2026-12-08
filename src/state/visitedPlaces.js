@@ -12,7 +12,7 @@ import {
   useVisitedPlacesLoadStatus,
 } from './sharedState';
 import { setGuestPlaceVisited } from './guestVisitedPlacesStorage';
-import { getSessionGeneration, useSessionActions } from './session';
+import { getSessionGeneration, useSessionActionCommand } from './session';
 
 /** @returns {{ [placeId: string]: true }} */
 export function toPlaceIdSet(placeIds) {
@@ -53,7 +53,7 @@ export function useVisitedPlacesLoader(placeCategory, enabled = true) {
   const [loadStatusByCategory, setLoadStatusByCategory] = useVisitedPlacesLoadStatus();
   const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   const [, setPendingPlaceIds] = usePendingPlaceIds();
-  const { endSession } = useSessionActions();
+  const { endSession } = useSessionActionCommand();
   const shouldLoad = Boolean(session) && enabled;
 
   const load = React.useCallback(() => {
@@ -156,7 +156,7 @@ export function usePlaceVisitToggle(placeCategory) {
   const [pendingPlaceIds, setPendingPlaceIds] = usePendingPlaceIds();
   const [, setToastError] = useToastError();
   const [, setLocalSaveNotice] = useLocalSaveNotice();
-  const { endSession } = useSessionActions();
+  const { endSession } = useSessionActionCommand();
   const visitedForCategory = visitedPlaceIdsByCategory[placeCategory];
   const pendingForCategory = pendingPlaceIds[placeCategory];
 

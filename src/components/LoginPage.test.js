@@ -14,6 +14,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { LoginPage } from './LoginPage';
 import { useSession, useVisitedPlaceIdsByCategory } from '../state/sharedState';
+import { SessionActionsProvider } from '../state/session';
 
 jest.mock('../services/authenticationService', () => ({
   ...jest.requireActual('../services/authenticationService'),
@@ -28,6 +29,10 @@ import { saveUserAttributes } from '../services/visitRecordApiClient';
 
 const INVALID_CREDENTIALS_MESSAGE = 'The username or password is invalid.';
 const TIMEOUT_MESSAGE = 'The login attempt could not be completed. Please try again.';
+
+function renderLoginPage(element) {
+  return render(<SessionActionsProvider>{element}</SessionActionsProvider>);
+}
 
 function ResetSharedState() {
   const [, setSession] = useSession();
@@ -59,7 +64,7 @@ beforeEach(() => {
 
 describe('LoginPage - basic rendering', () => {
   it('renders username/password fields and a submit control, accessible by label/role', () => {
-    render(<LoginPage />);
+    renderLoginPage(<LoginPage />);
 
     expect(screen.getByLabelText(/username/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/password/i)).toBeInTheDocument();
@@ -77,7 +82,7 @@ describe('LoginPage - loading/disabled-state UI (Requirement 1.10)', () => {
         })
     );
 
-    render(<LoginPage />);
+    renderLoginPage(<LoginPage />);
     fillValidCredentials();
 
     fireEvent.click(screen.getByRole('button', { name: /log in/i }));
@@ -96,7 +101,7 @@ describe('LoginPage - invalid-credentials message (Requirement 1.8)', () => {
   it('shows the invalid-credentials message and leaves useSession untouched', async () => {
     login.mockRejectedValue({ kind: 'INVALID_CREDENTIALS' });
 
-    render(
+    renderLoginPage(
       <>
         <LoginPage />
         <SessionProbe />
@@ -119,7 +124,7 @@ describe('LoginPage - timeout/unreachable message (Requirement 1.9)', () => {
   it('shows the timeout/unreachable message and re-enables the submit control', async () => {
     login.mockRejectedValue({ kind: 'TIMEOUT_OR_UNREACHABLE' });
 
-    render(<LoginPage />);
+    renderLoginPage(<LoginPage />);
     fillValidCredentials();
 
     fireEvent.click(screen.getByRole('button', { name: /log in/i }));
@@ -133,7 +138,7 @@ describe('LoginPage - timeout/unreachable message (Requirement 1.9)', () => {
 
 describe('LoginPage - sign-up success message', () => {
   it('renders the successMessage prop above the username field when provided', () => {
-    render(<LoginPage successMessage="Your confirmation code was verified. You can now log in." />);
+    renderLoginPage(<LoginPage successMessage="Your confirmation code was verified. You can now log in." />);
 
     const message = screen.getByTestId('login-success-message');
     expect(message).toHaveTextContent('Your confirmation code was verified. You can now log in.');
@@ -143,7 +148,7 @@ describe('LoginPage - sign-up success message', () => {
   });
 
   it('does not render a success message when the prop is omitted', () => {
-    render(<LoginPage />);
+    renderLoginPage(<LoginPage />);
 
     expect(screen.queryByTestId('login-success-message')).not.toBeInTheDocument();
   });
@@ -152,7 +157,7 @@ describe('LoginPage - sign-up success message', () => {
 describe('LoginPage - sign-up link (Requirement 12.1)', () => {
   it('renders a sign-up link and calls onRequestSignUp when clicked', () => {
     const onRequestSignUp = jest.fn();
-    render(<LoginPage onRequestSignUp={onRequestSignUp} />);
+    renderLoginPage(<LoginPage onRequestSignUp={onRequestSignUp} />);
 
     const signUpLink = screen.getByTestId('signup-link');
     expect(signUpLink).toBeInTheDocument();
@@ -168,7 +173,7 @@ describe('LoginPage - saving user attributes on login', () => {
 
   it('saves the user attributes with the new session, including LastLogin, after a successful login', async () => {
     login.mockResolvedValue(loginResult);
-    render(
+    renderLoginPage(
       <>
         <LoginPage />
         <SessionProbe />
@@ -189,7 +194,7 @@ describe('LoginPage - saving user attributes on login', () => {
 
   it('does not save user attributes when the login fails', async () => {
     login.mockRejectedValue({ kind: 'INVALID_CREDENTIALS' });
-    render(<LoginPage />);
+    renderLoginPage(<LoginPage />);
     fillValidCredentials();
     fireEvent.click(screen.getByRole('button', { name: /log in/i }));
 
@@ -200,7 +205,7 @@ describe('LoginPage - saving user attributes on login', () => {
   it('still signs the user in, with no error shown, when saving the attributes fails', async () => {
     login.mockResolvedValue(loginResult);
     saveUserAttributes.mockRejectedValue({ kind: 'FAILURE' });
-    render(
+    renderLoginPage(
       <>
         <LoginPage />
         <SessionProbe />
@@ -219,7 +224,7 @@ describe('LoginPage - saving user attributes on login', () => {
   it('does not wait for the save to finish before completing the login', async () => {
     login.mockResolvedValue(loginResult);
     saveUserAttributes.mockReturnValue(new Promise(() => {}));
-    render(
+    renderLoginPage(
       <>
         <LoginPage />
         <SessionProbe />

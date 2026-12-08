@@ -4,6 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { TopNav } from './TopNav';
 import { signOutCurrentUser } from '../services/authenticationService';
 import { setGuestPlaceVisited } from '../state/guestVisitedPlacesStorage';
+import { SessionActionsProvider } from '../state/session';
 import { emptyPlaceIdsByCategory } from '../data/placeCategories';
 import {
   useSession,
@@ -40,6 +41,10 @@ function setUpSharedState({ session = null, visitedStateIds = {}, signOutReason 
   );
 }
 
+function renderTopNav(element) {
+  return render(<SessionActionsProvider>{element}</SessionActionsProvider>);
+}
+
 function SessionProbe() {
   const [session] = useSession();
   return <div data-testid="session-probe">{JSON.stringify(session)}</div>;
@@ -68,7 +73,7 @@ describe('TopNav', () => {
   it('renders Coordinate Commons as a non-clickable wordmark and calls the My Page navigation callback', () => {
     setUpSharedState();
     const onNavigateToMyPage = jest.fn();
-    render(
+    renderTopNav(
       <TopNav
         onNavigateToMyPage={onNavigateToMyPage}
         onRequestLogin={jest.fn()}
@@ -87,7 +92,7 @@ describe('TopNav', () => {
 
   it('renders Counties, States, and Countries as direct map links, but no Canadian Provinces link', () => {
     setUpSharedState();
-    render(<TopNav onRequestLogin={jest.fn()} />);
+    renderTopNav(<TopNav onRequestLogin={jest.fn()} />);
 
     expect(screen.getByTestId('nav-us-county-link')).toHaveAttribute('href', '/counties');
     expect(screen.getByTestId('nav-us-county-link')).toHaveTextContent('Counties');
@@ -105,7 +110,7 @@ describe('TopNav', () => {
     ['country', 'nav-country-link'],
   ])('marks %s as the current category only when it is selected', (activePlaceCategory, activeTestId) => {
     setUpSharedState();
-    render(
+    renderTopNav(
       <TopNav
         onRequestLogin={jest.fn()}
         activePlaceCategory={activePlaceCategory}
@@ -124,7 +129,7 @@ describe('TopNav', () => {
   it('requests the selected category without following the browser link', () => {
     setUpSharedState();
     const onNavigateToPlaceCategory = jest.fn();
-    render(
+    renderTopNav(
       <TopNav
         onRequestLogin={jest.fn()}
         onNavigateToPlaceCategory={onNavigateToPlaceCategory}
@@ -140,7 +145,7 @@ describe('TopNav', () => {
   it('shows Log in and calls onRequestLogin when there is no session', () => {
     setUpSharedState({ session: null });
     const onRequestLogin = jest.fn();
-    render(<TopNav onRequestLogin={onRequestLogin} />);
+    renderTopNav(<TopNav onRequestLogin={onRequestLogin} />);
 
     fireEvent.click(screen.getByTestId('nav-login-link'));
 
@@ -153,7 +158,7 @@ describe('TopNav', () => {
       session: { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 },
       visitedStateIds: { CA: true },
     });
-    render(
+    renderTopNav(
       <>
         <TopNav onRequestLogin={jest.fn()} />
         <SessionProbe />
@@ -176,7 +181,7 @@ describe('TopNav', () => {
       session: { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 },
       visitedStateIds: { CA: true },
     });
-    render(
+    renderTopNav(
       <>
         <TopNav onRequestLogin={jest.fn()} />
         <VisitedStateIdsProbe />

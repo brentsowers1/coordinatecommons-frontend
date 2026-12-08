@@ -1,7 +1,7 @@
 import { renderHook, act } from '@testing-library/react';
 
 import { useVisitedPlacesLoader, usePlaceVisitToggle } from './visitedPlaces';
-import { useSessionActions } from './session';
+import { useSessionActions, SessionActionsProvider } from './session';
 import {
   useLocalSaveNotice,
   usePendingPlaceIds,
@@ -21,6 +21,10 @@ jest.mock('../services/visitRecordApiClient', () => ({
   saveVisitedPlace: jest.fn(),
 }));
 jest.mock('../services/authenticationService', () => ({ signOutCurrentUser: jest.fn() }));
+
+function renderHookWithSessionActions(callback) {
+  return renderHook(callback, { wrapper: SessionActionsProvider });
+}
 
 const ALICE = { username: 'alice', accessToken: 'alice-token', expiresAt: Date.now() + 3600000 };
 const BOB = { username: 'bob', accessToken: 'bob-token', expiresAt: Date.now() + 3600000 };
@@ -59,7 +63,7 @@ function useObservedState() {
 }
 
 function resetSharedState() {
-  const { result, unmount } = renderHook(() => ({
+  const { result, unmount } = renderHookWithSessionActions(() => ({
     setSession: useSession()[1],
     setVisited: useVisitedPlaceIdsByCategory()[1],
     setLoadStatus: useVisitedPlacesLoadStatus()[1],
@@ -88,7 +92,7 @@ beforeEach(() => {
 
 describe('useVisitedPlacesLoader', () => {
   function renderLoader() {
-    return renderHook(() => ({
+    return renderHookWithSessionActions(() => ({
       loader: useVisitedPlacesLoader('us-state'),
       ...useObservedState(),
     }));
@@ -104,7 +108,7 @@ describe('useVisitedPlacesLoader', () => {
   it('loads the signed-in user\'s places into the store once, even for two hooks on the same category', async () => {
     const load = deferred();
     listVisitedPlaces.mockReturnValue(load.promise);
-    const { result } = renderHook(() => ({
+    const { result } = renderHookWithSessionActions(() => ({
       first: useVisitedPlacesLoader('us-state'),
       second: useVisitedPlacesLoader('us-state'),
       ...useObservedState(),
@@ -187,7 +191,7 @@ describe('useVisitedPlacesLoader', () => {
 
 describe('usePlaceVisitToggle', () => {
   function renderToggle() {
-    return renderHook(() => ({
+    return renderHookWithSessionActions(() => ({
       toggle: usePlaceVisitToggle('us-state'),
       ...useObservedState(),
     }));

@@ -5,6 +5,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { LoginPage } from './LoginPage';
+import { SessionActionsProvider } from '../state/session';
 import {
   useSession,
   useVisitedPlaceIdsByCategory,
@@ -29,6 +30,10 @@ jest.mock('../services/visitRecordApiClient', () => ({
 
 import { login } from '../services/authenticationService';
 import { saveUserAttributes, saveVisitedPlace } from '../services/visitRecordApiClient';
+
+function renderLoginPage(element) {
+  return render(<SessionActionsProvider>{element}</SessionActionsProvider>);
+}
 
 function ResetSharedState() {
   const [, setSession] = useSession();
@@ -84,7 +89,7 @@ describe('LoginPage - transferring places marked before sign-up', () => {
     setGuestPlaceVisited('country', 'FR', true);
     setPendingGuestTransferUsername('alice');
 
-    render(
+    renderLoginPage(
       <>
         <LoginPage />
         <Probes />
@@ -113,7 +118,7 @@ describe('LoginPage - transferring places marked before sign-up', () => {
     setGuestPlaceVisited('us-state', 'CA', true);
     setPendingGuestTransferUsername('alice');
 
-    render(
+    renderLoginPage(
       <>
         <LoginPage />
         <Probes />
@@ -134,7 +139,7 @@ describe('LoginPage - transferring places marked before sign-up', () => {
     setGuestPlaceVisited('us-state', 'CA', true);
     setGuestPlaceVisited('country', 'FR', true);
 
-    render(
+    renderLoginPage(
       <>
         <LoginPage />
         <Probes />
@@ -154,7 +159,7 @@ describe('LoginPage - transferring places marked before sign-up', () => {
     setGuestPlaceVisited('us-state', 'CA', true);
     login.mockRejectedValue({ kind: 'INVALID_CREDENTIALS' });
 
-    render(
+    renderLoginPage(
       <>
         <LoginPage />
         <Probes />
@@ -178,7 +183,7 @@ describe('LoginPage - transferring places marked before sign-up', () => {
       }
     });
 
-    render(
+    renderLoginPage(
       <>
         <LoginPage />
         <Probes />
@@ -209,7 +214,7 @@ describe('LoginPage - transferring places marked before sign-up', () => {
         })
     );
 
-    render(
+    renderLoginPage(
       <>
         <LoginPage />
         <Probes />

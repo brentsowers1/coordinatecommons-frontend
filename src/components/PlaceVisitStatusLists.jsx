@@ -2,13 +2,13 @@
 // the places not visited yet, each sorted by name. Places are toggled on the
 // map only; the lists have no click handling.
 import React from 'react';
-import { partitionPlaceBoundariesByVisited } from './partitionPlaceBoundariesByVisited';
+import { partitionSortedPlaceBoundariesByVisited } from './partitionPlaceBoundariesByVisited';
 
 // The county lists only show the counties around the current map view, which
 // can be several hundred.
 const COUNTY_LIST_MAXIMUM_ROWS = 50;
 
-function PlaceColumn({ heading, places, listTestId, itemTestIdPrefix, maximumRows }) {
+const PlaceColumn = React.memo(function PlaceColumn({ heading, places, listTestId, itemTestIdPrefix, maximumRows }) {
   const displayedPlaces = maximumRows == null ? places : places.slice(0, maximumRows);
   return (
     <div>
@@ -28,7 +28,7 @@ function PlaceColumn({ heading, places, listTestId, itemTestIdPrefix, maximumRow
       )}
     </div>
   );
-}
+});
 
 /**
  * Memoized so hovering the map, which re-renders the info panel, does not
@@ -44,9 +44,13 @@ export const PlaceVisitStatusLists = React.memo(function PlaceVisitStatusLists({
   visitedPlaceIds,
   isCounty = false,
 }) {
+  const sortedPlaces = React.useMemo(
+    () => [...places].sort((a, b) => a.name.localeCompare(b.name)),
+    [places]
+  );
   const { visited, notVisited } = React.useMemo(
-    () => partitionPlaceBoundariesByVisited(places, visitedPlaceIds),
-    [places, visitedPlaceIds]
+    () => partitionSortedPlaceBoundariesByVisited(sortedPlaces, visitedPlaceIds),
+    [sortedPlaces, visitedPlaceIds]
   );
   const maximumRows = isCounty ? COUNTY_LIST_MAXIMUM_ROWS : undefined;
   return (
