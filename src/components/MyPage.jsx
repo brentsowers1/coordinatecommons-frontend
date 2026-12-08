@@ -1,11 +1,8 @@
 import React from 'react';
 import { useSession, useVisitedPlaceIdsByCategory } from '../state/sharedState';
-import { useVisitedPlacesLoader } from '../state/useVisitedPlacesLoader';
-import { usePlaceBoundariesLoader } from '../data/placeBoundaries';
-import { PLACE_CATEGORY_OPTIONS } from './MyPlacesControl';
-import { computeMyPlaceCounts } from './computeMyPlaceCounts';
+import { useVisitedPlacesLoader } from '../state/visitedPlaces';
+import { PLACE_CATEGORY_DEFINITIONS, countVisitedPlaces } from '../data/placeCategories';
 import { computeCountyStateBreakdown, formatPercentVisited } from './computeCountyStateBreakdown';
-import { US_COUNTY_TOTAL } from '../data/usStateCounties';
 import { pathForRoute } from '../routing/routes';
 import { LoginPromptBanner } from './LoginPromptBanner';
 
@@ -60,22 +57,20 @@ function DisabledShareLink({ placeCategory }) {
   );
 }
 
-function CategorySummary({
-  definition,
-  summary,
-  boundariesStatus,
-  visitedStatus,
-  username,
-  onNavigateToEditor,
-}) {
+/**
+ * One category's row. Totals are static (see placeCategories.js), so only
+ * the visited places are loaded.
+ */
+function CategorySummary({ definition, username, onNavigateToEditor }) {
   const [copied, setCopied] = React.useState(false);
-  const isLoading = boundariesStatus === 'loading' || visitedStatus === 'loading';
-  const hasError = boundariesStatus === 'error' || visitedStatus === 'error';
-
-  let visitedCount = '—';
-  if (!isLoading && !hasError) {
-    visitedCount = summary.visitedCount;
-  }
+  const { status } = useVisitedPlacesLoader(definition.placeCategory);
+  const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
+  const isReady = status === 'ready';
+  const hasError = status === 'error';
+  const visitedCount = countVisitedPlaces(
+    definition.placeCategory,
+    visitedPlaceIdsByCategory[definition.placeCategory]
+  );
 
   function handleEditClick(event) {
     event.preventDefault();
@@ -106,13 +101,11 @@ function CategorySummary({
     <tr data-testid={`my-page-row-${definition.placeCategory}`}>
       <th scope="row">{definition.label}</th>
       <td data-testid={`my-page-visited-count-${definition.placeCategory}`}>
-        {hasError ? 'Unavailable' : visitedCount}
+        {hasError ? 'Unavailable' : isReady ? visitedCount : '—'}
       </td>
-      <td>{!isLoading && !hasError ? summary.totalCount : '—'}</td>
+      <td>{definition.totalCount}</td>
       <td data-testid={`my-page-percent-visited-${definition.placeCategory}`}>
-        {!isLoading && !hasError
-          ? formatPercentVisited(summary.visitedCount, summary.totalCount)
-          : '—'}
+        {isReady ? formatPercentVisited(visitedCount, definition.totalCount) : '—'}
       </td>
       <td>
         <a
@@ -163,11 +156,12 @@ function CategorySummary({
 }
 
 /**
- * Breakdown of visited counties by state, with a United States total row.
- * Needs only the visited county IDs: each ID's first two digits identify its
- * state, and per-state totals are static, so no county geometry is loaded.
+ * Visited counties by state. A county ID's first two digits identify its
+ * state and the per-state totals are static, so no county geometry is loaded.
  */
-function CountyStateBreakdown({ visitedCountyIds, status }) {
+function CountyStateBreakdown() {
+  const { status } = useVisitedPlacesLoader('us-county');
+  const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   if (status === 'loading') {
     return <p role="status" data-testid="my-page-county-states-loading">Loading counties by state&hellip;</p>;
   }
@@ -175,7 +169,7 @@ function CountyStateBreakdown({ visitedCountyIds, status }) {
     return <p role="alert" data-testid="my-page-county-states-error">Counties by state are unavailable.</p>;
   }
 
-  const rows = computeCountyStateBreakdown(visitedCountyIds);
+  const rows = computeCountyStateBreakdown(visitedPlaceIdsByCategory['us-county']);
 
   return (
     <table className="sticky-header-table" data-testid="my-page-county-states">
@@ -203,15 +197,13 @@ function CountyStateBreakdown({ visitedCountyIds, status }) {
 }
 
 /**
- * Shows the signed-in user's visited-place totals for all supported place
- * categories. Guests can also see local marks made in the current session.
+ * Visited-place totals for every category. Signed-out visitors see the marks
+ * saved in this browser.
  *
  * @param {Object} props
  * @param {(placeCategory: string) => void} [props.onNavigateToEditor]
- * @param {() => void} [props.onRequestLogin] - Opens the login page from the
- *   signed-out prompt.
- * @param {() => void} [props.onRequestSignUp] - Opens the sign-up page from the
- *   signed-out prompt.
+ * @param {() => void} [props.onRequestLogin]
+ * @param {() => void} [props.onRequestSignUp]
  */
 export function MyPage({
   onNavigateToEditor = () => {},
@@ -219,59 +211,6 @@ export function MyPage({
   onRequestSignUp = () => {},
 }) {
   const [session] = useSession();
-  const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-
-  const usBoundaries = usePlaceBoundariesLoader('us-state');
-  const canadaBoundaries = usePlaceBoundariesLoader('canada-state');
-  const countryBoundaries = usePlaceBoundariesLoader('country');
-
-  const usVisited = useVisitedPlacesLoader(session, 'us-state');
-  const countyVisited = useVisitedPlacesLoader(session, 'us-county');
-  const canadaVisited = useVisitedPlacesLoader(session, 'canada-state');
-  const countryVisited = useVisitedPlacesLoader(session, 'country');
-
-  const loaderData = [
-    {
-      definition: PLACE_CATEGORY_OPTIONS.find(({ placeCategory }) => placeCategory === 'us-state'),
-      boundaries: usBoundaries,
-      visited: usVisited,
-    },
-    {
-      definition: PLACE_CATEGORY_OPTIONS.find(({ placeCategory }) => placeCategory === 'us-county'),
-      // County geometry is intentionally viewport-scoped and must never be
-      // fetched just to calculate this national total.
-      boundaries: { status: 'ready', placeBoundaries: [] },
-      visited: countyVisited,
-      totalCount: US_COUNTY_TOTAL,
-    },
-    {
-      definition: PLACE_CATEGORY_OPTIONS.find(({ placeCategory }) => placeCategory === 'canada-state'),
-      boundaries: canadaBoundaries,
-      visited: canadaVisited,
-    },
-    {
-      definition: PLACE_CATEGORY_OPTIONS.find(({ placeCategory }) => placeCategory === 'country'),
-      boundaries: countryBoundaries,
-      visited: countryVisited,
-    },
-  ];
-
-  // The loader deliberately preserves its private empty guest state, so
-  // guests must use the shared store where local marks are recorded.
-  const visitedPlaceIdsFor = (placeCategory, visited) =>
-    session && visited.status === 'ready'
-      ? visited.visitedPlaceIds
-      : visitedPlaceIdsByCategory[placeCategory];
-  const countyVisitedPlaceIds = visitedPlaceIdsFor('us-county', countyVisited);
-
-  const summaries = computeMyPlaceCounts(
-    loaderData.map(({ definition, boundaries, visited, totalCount }) => ({
-      placeCategory: definition.placeCategory,
-      regions: boundaries.placeBoundaries,
-      totalCount,
-      visitedPlaceIds: visitedPlaceIdsFor(definition.placeCategory, visited),
-    }))
-  );
 
   return (
     <section data-testid="my-page">
@@ -291,23 +230,17 @@ export function MyPage({
           </tr>
         </thead>
         <tbody>
-          {loaderData.map(({ definition, boundaries, visited }, index) => (
+          {PLACE_CATEGORY_DEFINITIONS.map((definition) => (
             <CategorySummary
               key={definition.placeCategory}
               definition={definition}
-              summary={summaries[index]}
-              boundariesStatus={boundaries.status}
-              visitedStatus={visited.status}
               username={session && session.username}
               onNavigateToEditor={onNavigateToEditor}
             />
           ))}
         </tbody>
       </table>
-      <CountyStateBreakdown
-        visitedCountyIds={countyVisitedPlaceIds}
-        status={countyVisited.status}
-      />
+      <CountyStateBreakdown />
     </section>
   );
 }

@@ -28,25 +28,11 @@ export default [
   react.configs.flat.recommended,
   react.configs.flat['jsx-runtime'],
 
-  // React Hooks rules -- this codebase uses hooks extensively
-  // (useGoogleMapsLoader, useVisitedStatesLoader, the
-  // make-shared-state-hook-based hooks in sharedState.js), so
-  // rules-of-hooks and exhaustive-deps stay on.
-  //
-  // Note: eslint-plugin-react-hooks 7.x's own `recommended`/
-  // `recommended-latest` flat configs bundle ~15 additional "React
-  // Compiler" diagnostic rules (react-hooks/refs, set-state-in-effect,
-  // purity, immutability, etc.) alongside these two. Those extra rules
-  // flag several patterns that are deliberate and already documented at
-  // length in this codebase's own comments -- e.g. StateBoundaryOverlay.js's
-  // ref-mirroring pattern (refs updated during render specifically so
-  // listener closures always see the latest prop without re-registering
-  // the map's listeners), and the setState-at-the-top-of-an-effect pattern
-  // in AuthGate.jsx/useVisitedStatesLoader.js/stateBoundaries.js (used to
-  // synchronously reset a status flag before an async operation starts).
-  // Silencing those with disable comments file-by-file would be noisy for
-  // rules this project hasn't opted into by name, so only the two
-  // classic, universally-applicable hook rules are enabled here.
+  // Only the two classic React Hooks rules are enabled. The plugin's
+  // `recommended` configs also add React Compiler rules (refs,
+  // set-state-in-effect and others) that flag deliberate patterns here, such
+  // as PlaceBoundaryOverlay.jsx updating a ref during render so map listeners
+  // registered once always see the latest props.
   {
     plugins: { 'react-hooks': reactHooks },
     rules: {

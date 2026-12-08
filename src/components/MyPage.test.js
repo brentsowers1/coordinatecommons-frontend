@@ -2,36 +2,40 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 
 let mockSession = null;
 
-// The local (guest) marks differ from the records loaded for a signed-in user,
-// so a test can tell which of the two MyPage shows.
+// The shared visited store. 'ZZ' is not a US state, so it is not counted.
 jest.mock('../state/sharedState', () => ({
   useSession: () => [mockSession],
   useSignOutReason: () => [null],
   useVisitedPlaceIdsByCategory: () => [
-    { 'us-state': {}, 'us-county': { '06075': true, '48201': true }, 'canada-state': {}, country: {} },
+    {
+      'us-state': { CA: true, ZZ: true },
+      'us-county': { '06075': true },
+      'canada-state': {},
+      country: {},
+    },
   ],
 }));
 
-const mockLoadPlaceBoundaries = jest.fn((placeCategory) => ({
-  status: 'ready',
-  placeBoundaries: [{ placeId: `${placeCategory}-1`, name: placeCategory, polygons: [] }],
-}));
-jest.mock('../data/placeBoundaries', () => ({
-  usePlaceBoundariesLoader: (placeCategory) => mockLoadPlaceBoundaries(placeCategory),
-}));
-
-jest.mock('../state/useVisitedPlacesLoader', () => ({
-  useVisitedPlacesLoader: (_session, placeCategory) => ({
-    status: 'ready',
-    visitedPlaceIds: placeCategory === 'us-county' ? { '06075': true } : {},
+const mockLoaderStatus = jest.fn(() => 'ready');
+jest.mock('../state/visitedPlaces', () => ({
+  useVisitedPlacesLoader: (placeCategory) => ({
+    status: mockLoaderStatus(placeCategory),
     retry: jest.fn(),
   }),
 }));
 
 import { MyPage } from './MyPage';
 
+const originalFetch = global.fetch;
+
+beforeEach(() => {
+  mockLoaderStatus.mockImplementation(() => 'ready');
+  global.fetch = jest.fn();
+});
+
 afterEach(() => {
   delete navigator.clipboard;
+  global.fetch = originalFetch;
 });
 
 describe('MyPage for a signed-out visitor', () => {
@@ -51,12 +55,6 @@ describe('MyPage for a signed-out visitor', () => {
     fireEvent.click(screen.getByTestId('login-prompt-signup-link'));
     expect(onRequestLogin).toHaveBeenCalledTimes(1);
     expect(onRequestSignUp).toHaveBeenCalledTimes(1);
-  });
-
-  it('counts the visitor\'s local marks rather than loaded records', () => {
-    render(<MyPage />);
-
-    expect(screen.getByTestId('my-page-visited-count-us-county')).toHaveTextContent(/^2$/);
   });
 
   it.each(['us-state', 'us-county', 'canada-state', 'country'])(
@@ -106,12 +104,12 @@ describe('MyPage for a signed-out visitor', () => {
   });
 });
 
-describe('MyPage public place links', () => {
+describe('MyPage for a signed-in user', () => {
   beforeEach(() => {
     mockSession = { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 };
   });
 
-  it('does not show the signed-out prompt to a signed-in user', () => {
+  it('does not show the signed-out prompt', () => {
     render(<MyPage />);
 
     expect(screen.queryByTestId('login-prompt-banner')).not.toBeInTheDocument();
@@ -160,28 +158,43 @@ describe('MyPage public place links', () => {
       expect(confirmation).toHaveStyle('color: rgb(0, 128, 0)');
     }
   );
+});
 
-  it('uses the county catalog total without loading county geometry', () => {
-    render(<MyPage />);
-
-    expect(screen.getByTestId('my-page-visited-count-us-county')).toHaveTextContent(/^1$/);
-    expect(screen.getByTestId('my-page-row-us-county')).toHaveTextContent('3144');
-    expect(mockLoadPlaceBoundaries).not.toHaveBeenCalledWith('us-county');
+describe('MyPage counts', () => {
+  beforeEach(() => {
+    mockSession = { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 };
   });
 
   it.each([
-    // placeBoundaries mock yields 1 region per category and visited ids are
-    // only set for counties, so percentages are deterministic.
-    ['us-state', '0.0%'],
-    ['canada-state', '0.0%'],
-    ['country', '0.0%'],
-    ['us-county', '<0.1%'],
-  ])('shows a percent visited for the %s row', (placeCategory, expected) => {
+    ['us-state', '1', '51', '2.0%'],
+    ['us-county', '1', '3144', '<0.1%'],
+    ['canada-state', '0', '13', '0.0%'],
+    ['country', '0', '242', '0.0%'],
+  ])(
+    'shows visited, static total and percent for the %s row without fetching boundaries',
+    (placeCategory, visited, total, percent) => {
+      render(<MyPage />);
+
+      const cells = within(screen.getByTestId(`my-page-row-${placeCategory}`))
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent);
+      expect(cells.slice(0, 3)).toEqual([visited, total, percent]);
+      expect(mockLoaderStatus).toHaveBeenCalledWith(placeCategory);
+      expect(global.fetch).not.toHaveBeenCalled();
+    }
+  );
+
+  it('shows a dash while a category loads and "Unavailable" when it fails', () => {
+    mockLoaderStatus.mockImplementation((placeCategory) =>
+      placeCategory === 'country' ? 'error' : 'loading'
+    );
+
     render(<MyPage />);
 
-    expect(screen.getByTestId(`my-page-percent-visited-${placeCategory}`)).toHaveTextContent(
-      expected
-    );
+    expect(screen.getByTestId('my-page-visited-count-us-state')).toHaveTextContent(/^—$/);
+    expect(screen.getByTestId('my-page-percent-visited-us-state')).toHaveTextContent(/^—$/);
+    expect(screen.getByTestId('my-page-visited-count-country')).toHaveTextContent(/^Unavailable$/);
+    expect(screen.getByTestId('my-page-county-states-loading')).toBeInTheDocument();
   });
 
   it('breaks county totals down by state', () => {
@@ -194,6 +207,5 @@ describe('MyPage public place links', () => {
 
     const texas = screen.getByTestId('my-page-county-state-row-TX');
     expect(cellTexts(texas)).toEqual(['0', '254', '0.0%']);
-    expect(screen.queryByTestId('my-page-county-state-row-total')).not.toBeInTheDocument();
   });
 });

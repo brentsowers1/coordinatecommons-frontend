@@ -1,79 +1,117 @@
-// Creates the actual `google.maps.Map` instance (design.md: "MapView /
-// StateBoundaryOverlay").
+// Shows the app's Google map. One map is created for the whole page session
+// and moved into each GoogleMapCanvas that mounts, so changing category or
+// page does not create a new map (each creation is a billed map load and
+// downloads its tiles again). A page that mounts the canvas starts at the
+// initial view; changing category on the same page keeps the view. Overlays
+// remove their own drawings when they unmount.
 //
-// Scope note (task 12.2): this component owns ONLY the DOM element the map
-// is mounted into and the `google.maps.Map` construction itself. It does
-// not know about `useGoogleMapsLoader()`/`usePlaceBoundariesLoader()` -- `MapView`
-// is responsible for only rendering `GoogleMapCanvas` once both report
-// `ready` (Requirements 3.3, 3.4), so by the time this component mounts,
-// `window.google.maps` is expected to already be available. The
-// `window.google?.maps` guard below exists so this component degrades
-// gracefully (renders its container, does nothing else) in environments
-// where the Maps API isn't present, e.g. jsdom-based tests that don't stub
-// it -- it isn't meant to substitute for MapView's own ready-gating.
+// While no canvas is mounted, the map waits in a hidden off-screen holder at
+// its last size. Removing it from the page would shrink it to 0x0, and the
+// map would then misplace its view when it grows back.
 //
-// The created map instance is handed back to the parent via `onMapReady`
-// rather than a forwarded ref, since `StateBoundaryOverlay` (task 12.5)
-// needs the instance itself (to add polygons/listeners to it), not a ref to
-// this component.
-
+// MapView renders this only once the Maps API is ready. Without the API (for
+// example in tests that do not stub it) only the empty container renders.
 import React from 'react';
+import { getGoogleMaps } from './useGoogleMapsLoader';
 
-// Fixed initial viewport (Requirement 3.1). Centered roughly on the
-// continental US ({ lat: 44, lng: -100 }, near the Minnesota/South Dakota
-// border) at a low enough zoom level (3) that Alaska (far northwest) and
-// Hawaii (far southwest/mid-Pacific) both fall within the initial viewport
-// alongside the other 48 states and Washington D.C., without requiring the
-// user to pan or zoom. A fixed center/zoom is used instead of `fitBounds()`
-// on the region polygons, per design.md, to avoid a load-order race between
-// the Maps script and the boundary-fetch data (StateBoundaryOverlay, which
-// owns the polygons, may not exist yet when this map is first created).
+// Initial view: the continental US at a zoom that also shows Alaska and
+// Hawaii.
 export const INITIAL_MAP_CENTER = { lat: 44, lng: -100 };
 export const INITIAL_MAP_ZOOM = 3;
 
-/**
- * @param {Object} props
- * @param {(map: google.maps.Map) => void} [props.onMapReady] - called once,
- *   with the created `google.maps.Map` instance, as soon as it exists.
- */
-export function GoogleMapCanvas({ onMapReady }) {
-  const mapElementRef = React.useRef(null);
-  const mapInstanceRef = React.useRef(null);
+export const MAP_HOLDER_ID = 'coordinate-commons-map-holder';
 
-  React.useEffect(() => {
-    // Guard against double-construction (e.g. a re-render before this
-    // effect's cleanup would ever run -- there is none, since the map is
-    // meant to live for the component's whole lifetime).
-    if (mapInstanceRef.current) {
-      return;
-    }
+// { googleMaps, element, map } once created. A different `google.maps`
+// object (a test installing a fresh stub) gets a new map.
+let sharedMap = null;
 
-    const googleMaps =
-      typeof window !== 'undefined' && window.google != null ? window.google.maps : null;
+function getMapHolder() {
+  let holder = document.getElementById(MAP_HOLDER_ID);
+  if (!holder) {
+    holder = document.createElement('div');
+    holder.id = MAP_HOLDER_ID;
+    holder.setAttribute('aria-hidden', 'true');
+    Object.assign(holder.style, {
+      position: 'fixed',
+      top: '0',
+      left: '-10000px',
+      visibility: 'hidden',
+    });
+    document.body.appendChild(holder);
+  }
+  return holder;
+}
 
-    if (googleMaps == null || !mapElementRef.current) {
-      return;
-    }
+function parkSharedMap(container) {
+  const { width, height } = container.getBoundingClientRect();
+  const holder = getMapHolder();
+  holder.style.width = `${width}px`;
+  holder.style.height = `${height}px`;
+  holder.appendChild(sharedMap.element);
+}
 
-    const map = new googleMaps.Map(mapElementRef.current, {
+// Each page starts from the initial view, as a new map would. The previous
+// page's minimum zoom is cleared first, in its own call, or the map would
+// clamp the new zoom to it; MapView sets the category's minimum zoom again
+// afterwards. `moveCamera` jumps without the zoom animation, which could
+// still be running when MapView moves the county map.
+function resetView(map) {
+  map.setOptions({ minZoom: null });
+  const initialCamera = { center: INITIAL_MAP_CENTER, zoom: INITIAL_MAP_ZOOM };
+  if (typeof map.moveCamera === 'function') {
+    map.moveCamera(initialCamera);
+  } else {
+    map.setOptions(initialCamera);
+  }
+}
+
+function attachSharedMap(container, googleMaps) {
+  if (!sharedMap || sharedMap.googleMaps !== googleMaps) {
+    const element = document.createElement('div');
+    // Fills the container, whose size comes from `.google-map-canvas`.
+    element.style.position = 'absolute';
+    element.style.inset = '0';
+    container.appendChild(element);
+    const map = new googleMaps.Map(element, {
       center: INITIAL_MAP_CENTER,
       zoom: INITIAL_MAP_ZOOM,
     });
+    sharedMap = { googleMaps, element, map };
+  } else {
+    container.appendChild(sharedMap.element);
+    resetView(sharedMap.map);
+  }
+  return sharedMap;
+}
 
-    mapInstanceRef.current = map;
+/**
+ * @param {Object} props
+ * @param {(map: google.maps.Map) => void} [props.onMapReady] - called with
+ *   the map once it is shown in this canvas.
+ */
+export function GoogleMapCanvas({ onMapReady }) {
+  const containerRef = React.useRef(null);
+  const onMapReadyRef = React.useRef(onMapReady);
+  onMapReadyRef.current = onMapReady;
 
-    if (onMapReady) {
-      onMapReady(map);
+  // A layout effect, so on unmount the container is still on the page and
+  // its size can be measured for the holder.
+  React.useLayoutEffect(() => {
+    const googleMaps = getGoogleMaps();
+    const container = containerRef.current;
+    if (!googleMaps || !container) {
+      return undefined;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const { element, map } = attachSharedMap(container, googleMaps);
+    if (onMapReadyRef.current) {
+      onMapReadyRef.current(map);
+    }
+    return () => {
+      if (element.parentNode === container && sharedMap && sharedMap.element === element) {
+        parkSharedMap(container);
+      }
+    };
   }, []);
 
-  return (
-    <div
-      ref={mapElementRef}
-      data-testid="google-map-canvas"
-      className="google-map-canvas"
-      style={{ width: '100%', height: '100%' }}
-    />
-  );
+  return <div ref={containerRef} data-testid="google-map-canvas" className="google-map-canvas" />;
 }

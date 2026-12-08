@@ -1,20 +1,7 @@
 /**
- * Partitions a list of place boundaries into visited/not-visited lists for
- * the Place_Visit_Status_Lists component (design.md: "PlaceVisitStatusLists",
- * implemented as `PlaceVisitStatusLists`; Property 22).
- */
-
-/**
- * Pure function splitting `placeBoundaries` into two arrays based solely on
- * whether each entry's `placeId` is an own key of `visitedPlaceIds`
- * (same membership-check pattern as `resolveFillColor.js`). Every entry
- * from the input appears in exactly one of the two output arrays -- none
- * omitted, none duplicated (Requirement 11.2; Property 22).
- *
- * Each output array is sorted alphabetically by `name` (`localeCompare`).
- * This ordering is a deliberate default for a stable, human-readable
- * list -- the spec doesn't mandate any particular order, so alphabetical
- * by name was chosen over `placeId` order or preserving input order.
+ * Splits places into visited and not-visited lists for PlaceVisitStatusLists.
+ * A place is visited when its `placeId` is an own key of `visitedPlaceIds`.
+ * Each list is sorted by name.
  *
  * @param {import('../data/placeBoundaries').PlaceBoundary[]} placeBoundaries
  * @param {Object.<string, boolean>} visitedPlaceIds

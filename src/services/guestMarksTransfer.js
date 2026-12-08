@@ -18,7 +18,7 @@
 // category stops, its remaining marks stay in local storage and the account
 // stays pending, so the next login retries them.
 
-import { PLACE_CATEGORIES } from '../routing/routes';
+import { PLACE_CATEGORIES } from '../data/placeCategories';
 import { saveVisitedPlace } from './visitRecordApiClient';
 import {
   clearGuestVisitedPlaces,

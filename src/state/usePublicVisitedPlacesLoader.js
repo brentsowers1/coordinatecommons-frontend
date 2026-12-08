@@ -1,14 +1,15 @@
 import React from 'react';
 import { listPublicVisitedPlaces } from '../services/visitRecordApiClient';
-import { toVisitedStateIdsMap } from './useVisitedPlacesLoader';
+import { toPlaceIdSet } from './visitedPlaces';
 
 /**
- * Loads one public shared-place list. This state is intentionally separate
- * from the signed-in user's shared store and authenticated loader cache, so
- * viewing another user's link cannot overwrite or reuse the viewer's data.
+ * Loads another user's shared visited places. They are kept in this hook's
+ * own state, apart from the viewer's store, so viewing a shared link can never
+ * change the viewer's own places.
  *
- * @param {string|null} username - the public list owner's username.
- * @param {'us-state'|'canada-state'|'country'} placeCategory
+ * @param {string|null} username - the owner of the shared places; null loads
+ *   nothing.
+ * @param {string} placeCategory
  * @returns {{
  *   status: 'loading'|'ready'|'error',
  *   visitedPlaceIds: { [placeId: string]: true },
@@ -34,10 +35,7 @@ export function usePublicVisitedPlacesLoader(username, placeCategory) {
     listPublicVisitedPlaces(username, placeCategory)
       .then((placeIds) => {
         if (!cancelled) {
-          setState({
-            status: 'ready',
-            visitedPlaceIds: toVisitedStateIdsMap(placeIds),
-          });
+          setState({ status: 'ready', visitedPlaceIds: toPlaceIdSet(placeIds) });
         }
       })
       .catch(() => {

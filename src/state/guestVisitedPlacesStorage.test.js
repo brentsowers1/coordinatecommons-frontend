@@ -1,9 +1,5 @@
-import {
-  GUEST_VISITED_PLACES_STORAGE_KEY,
-  emptyVisitedPlaceIds,
-  loadGuestVisitedPlaceIds,
-  setGuestPlaceVisited,
-} from './guestVisitedPlacesStorage';
+import { GUEST_VISITED_PLACES_STORAGE_KEY, loadGuestVisitedPlaceIds, setGuestPlaceVisited } from './guestVisitedPlacesStorage';
+import { emptyPlaceIdsByCategory } from '../data/placeCategories';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -18,7 +14,7 @@ describe('guestVisitedPlacesStorage', () => {
       'canada-state': {},
       country: {},
     });
-    expect(emptyVisitedPlaceIds()).toEqual(loadGuestVisitedPlaceIds());
+    expect(emptyPlaceIdsByCategory()).toEqual(loadGuestVisitedPlaceIds());
   });
 
   it('stores a visited place and reads it back, keeping other categories separate', () => {
@@ -42,10 +38,10 @@ describe('guestVisitedPlacesStorage', () => {
 
   it('ignores corrupt or unexpected stored data', () => {
     window.localStorage.setItem(GUEST_VISITED_PLACES_STORAGE_KEY, '{not json');
-    expect(loadGuestVisitedPlaceIds()).toEqual(emptyVisitedPlaceIds());
+    expect(loadGuestVisitedPlaceIds()).toEqual(emptyPlaceIdsByCategory());
 
     window.localStorage.setItem(GUEST_VISITED_PLACES_STORAGE_KEY, JSON.stringify(['CA']));
-    expect(loadGuestVisitedPlaceIds()).toEqual(emptyVisitedPlaceIds());
+    expect(loadGuestVisitedPlaceIds()).toEqual(emptyPlaceIdsByCategory());
 
     window.localStorage.setItem(
       GUEST_VISITED_PLACES_STORAGE_KEY,
@@ -56,7 +52,7 @@ describe('guestVisitedPlacesStorage', () => {
       })
     );
     expect(loadGuestVisitedPlaceIds()).toEqual({
-      ...emptyVisitedPlaceIds(),
+      ...emptyPlaceIdsByCategory(),
       'us-state': { CA: true },
     });
   });

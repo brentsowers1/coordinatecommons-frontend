@@ -1,45 +1,17 @@
-// Sign-up field form for the Sign_Up_Page (design.md: "Sign_Up_Page /
-// SignUpForm / SignUpConfirmationForm"; Requirement 12).
+// Sign-up form: username, email, optional location, password and password
+// confirmation. It validates the fields with `validateSignUpFields` and
+// disables itself while a submission is pending. Calling `signUp()` and
+// mapping its errors to messages belong to SignUpPage.
 //
-// Mirrors LoginForm.jsx's split: this component owns only the fields
-// themselves, client-side validation via `validateSignUpFields`, and the
-// pending/disabled/loading UI while a submission is in flight. It does not
-// call `authenticationService.signUp` itself and does not touch
-// `useSession`/`useVisitedPlaceIdsByCategory` or navigation -- all of that is
-// `SignUpPage`'s responsibility, per design.md's split between
-// "SignUpPage" and "SignUpForm".
-//
-// Fields: username, email, location (optional), password, password
-// confirmation.
-//
-// Prop contract
-// -------------
-//   onSubmit(username, email, password, location) => Promise<any>
-//     Required. Called only after `validateSignUpFields(username, email,
-//     password, confirmPassword)` reports `{ valid: true }` (Requirement
-//     12.4) -- so Cognito is never reached for invalid input.
-//     `location` is passed through as typed (an empty string when left
-//     blank, never `undefined`) -- `signUp()` itself treats an empty/
-//     whitespace-only string as "no location provided" (no
-//     `custom:location` attribute sent), so `SignUpForm` doesn't need to
-//     distinguish "never touched" from "cleared" itself.
-//     `SignUpForm` awaits the returned promise and, while it is pending,
-//     disables the submit control and shows a loading indicator, mirroring
-//     Requirement 1.10's login pattern. The promise's resolution/rejection
-//     value is intentionally not interpreted here: mapping
-//     `USERNAME_EXISTS`/`INVALID_PASSWORD`/`TIMEOUT_OR_UNREACHABLE` to
-//     user-facing copy is `SignUpPage`'s job.
-//
-//   errorMessage (string | null, optional)
-//     A message supplied by the parent (e.g. `SignUpPage`, after
-//     `onSubmit` rejects) to render above the submit control. Rendered
-//     verbatim, not interpreted. Distinct from the *local* validation
-//     message produced by `validateSignUpFields`, which `SignUpForm`
-//     always manages itself and clears on every new submit attempt.
-//
-//   submitLabel (string, optional, default: 'Sign up')
-//     Label for the submit control, for callers that want different
-//     wording.
+// Props:
+//   onSubmit(username, email, password, location) => Promise
+//     Called only when validation passes, so invalid input never reaches
+//     Cognito. `location` is an empty string when left blank; `signUp()`
+//     treats empty or whitespace-only as no location. The form stays disabled
+//     until the promise settles; its result is ignored here.
+//   errorMessage (optional): shown verbatim above the submit button. A local
+//     validation message takes precedence and is cleared on each submit.
+//   submitLabel (optional, default 'Sign up')
 
 import React from 'react';
 import { validateSignUpFields, MAX_LOCATION_LENGTH } from '../services/authenticationService';
@@ -58,8 +30,7 @@ function messageForValidationReason(reason) {
   if (reason === 'PASSWORD_MISMATCH') {
     return 'Password and password confirmation do not match.';
   }
-  // 'REQUIRED' and any unrecognized reason fall back to the
-  // required-fields message (Requirement 12.4).
+  // 'REQUIRED' and any unrecognized reason.
   return 'Username, email, password, and password confirmation are all required.';
 }
 
@@ -92,8 +63,6 @@ export function SignUpForm({ onSubmit, errorMessage = null, submitLabel = 'Sign 
 
     const validation = validateSignUpFields(username, email, password, confirmPassword);
     if (!validation.valid) {
-      // Requirement 12.4: block submission and show the appropriate
-      // message without calling `onSubmit` (i.e. never reaches Cognito).
       setValidationMessage(messageForValidationReason(validation.reason));
       return;
     }

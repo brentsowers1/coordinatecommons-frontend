@@ -1,26 +1,18 @@
 import React from 'react';
 import { useSelectedPlaceCategory } from '../state/sharedState';
+import { getPlaceCategory } from '../data/placeCategories';
 import { MapPage } from './MapPage';
 
-const PLACE_CATEGORY_LABELS = {
-  'us-state': 'US States',
-  'us-county': 'US Counties',
-  'canada-state': 'Canadian Provinces',
-  country: 'Countries',
-};
-
 /**
- * Displays a URL-selected user's places without exposing map editing.
+ * Shows another user's shared places for one category, without editing.
  *
  * @param {Object} props
- * @param {string} props.username - the public list owner's username.
- * @param {'us-state'|'canada-state'|'country'} props.placeCategory
- * @param {boolean} [props.showSignUpPrompt] - displays the guest-only
- *   account prompt with login and sign-up links.
- * @param {() => void} [props.onRequestLogin] - called when the login link
- *   is selected.
- * @param {() => void} [props.onRequestSignUp] - called when the sign-up
- *   invitation is selected.
+ * @param {string} props.username - the owner of the shared places.
+ * @param {string} props.placeCategory
+ * @param {boolean} [props.showSignUpPrompt] - shows log in and sign up links
+ *   to signed-out visitors.
+ * @param {() => void} [props.onRequestLogin]
+ * @param {() => void} [props.onRequestSignUp]
  */
 export function PublicPlacesPage({
   username,
@@ -30,8 +22,6 @@ export function PublicPlacesPage({
   onRequestSignUp = () => {},
 }) {
   const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-  const placeCategoryLabel = PLACE_CATEGORY_LABELS[placeCategory];
-
   React.useLayoutEffect(() => {
     setSelectedPlaceCategory(placeCategory);
   }, [placeCategory, setSelectedPlaceCategory]);
@@ -48,7 +38,7 @@ export function PublicPlacesPage({
 
   return (
     <section data-testid="public-places-page">
-      <h1>{username}&apos;s visited {placeCategoryLabel}</h1>
+      <h1>{username}&apos;s visited {getPlaceCategory(placeCategory)?.label}</h1>
       {showSignUpPrompt ? (
         <p>
           <a href="/login" onClick={handleLoginClick} data-testid="public-places-login-link">

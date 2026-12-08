@@ -5,16 +5,13 @@
 // the county Data layer underneath keeps handling hover and click.
 
 import React from 'react';
+import { getGoogleMaps } from './useGoogleMapsLoader';
 
-// County borders are drawn at weight 1 (see CountyBoundaryOverlay).
+// County borders are drawn at weight 1 (see PlaceBoundaryOverlay).
 export const STATE_OUTLINE_STROKE_WEIGHT = 3;
 
 // Keeps the borders above county fills and borders.
 const STATE_OUTLINE_Z_INDEX = 1000;
-
-function isGoogleMapsAvailable() {
-  return typeof window !== 'undefined' && window.google != null && window.google.maps != null;
-}
 
 /**
  * @param {Object} props
@@ -26,11 +23,12 @@ function isGoogleMapsAvailable() {
 export function StateOutlineOverlay({ map, stateBoundaries }) {
   React.useEffect(() => {
     const features = stateBoundaries?.features;
-    if (!map || !Array.isArray(features) || features.length === 0 || !isGoogleMapsAvailable()) {
+    const googleMaps = getGoogleMaps();
+    if (!map || !Array.isArray(features) || features.length === 0 || !googleMaps) {
       return undefined;
     }
 
-    const { Polyline } = window.google.maps;
+    const { Polyline } = googleMaps;
     const lines = features
       .filter((feature) => feature?.geometry?.type === 'LineString')
       .map(

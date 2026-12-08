@@ -14,9 +14,13 @@ let mockAuthBehavior = null;
 let mockSignUpBehavior = null;
 let mockConfirmRegistrationBehavior = null;
 
+// The user the pool reports as signed in to this tab, used by session refresh.
+let mockCurrentUser = null;
+
 jest.mock('amazon-cognito-identity-js', () => ({
   CognitoUserPool: jest.fn().mockImplementation(function CognitoUserPool() {
     return {
+      getCurrentUser: () => mockCurrentUser,
       signUp: (username, password, attributeList, validationData, callback) => {
         if (typeof mockSignUpBehavior === 'function') {
           mockSignUpBehavior(username, password, attributeList, callback);
@@ -52,6 +56,7 @@ import {
   validateSignUpFields,
   signUp,
   confirmSignUp,
+  getAuthorizationToken,
   MAX_USERNAME_LENGTH,
   MAX_PASSWORD_LENGTH,
   MAX_EMAIL_LENGTH,
@@ -491,5 +496,61 @@ describe('confirmSignUp', () => {
     const assertion = expect(resultPromise).rejects.toEqual({ kind: 'TIMEOUT_OR_UNREACHABLE' });
     jest.advanceTimersByTime(10000);
     await assertion;
+  });
+});
+
+describe('getAuthorizationToken', () => {
+  // Cognito's stored user; getSession refreshes its ID token.
+  function signedInUser(getSessionResult) {
+    return {
+      getUsername: () => 'alice',
+      signOut: jest.fn(),
+      getSession: jest.fn((callback) => callback(...getSessionResult)),
+    };
+  }
+
+  const refreshedCognitoSession = {
+    isValid: () => true,
+    getIdToken: () => ({ getJwtToken: () => 'refreshed-jwt', getExpiration: () => 1900000000 }),
+  };
+
+  afterEach(() => {
+    mockCurrentUser = null;
+  });
+
+  test('returns a token that is not close to expiring without refreshing it', async () => {
+    mockCurrentUser = signedInUser([null, refreshedCognitoSession]);
+
+    const token = await getAuthorizationToken({
+      accessToken: 'fresh-jwt',
+      expiresAt: Date.now() + 10 * 60 * 1000,
+    });
+
+    expect(token).toBe('fresh-jwt');
+    expect(mockCurrentUser.getSession).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['expires within a minute', 30 * 1000],
+    ['has expired', -1000],
+  ])('returns the refreshed token when the token %s', async (_label, expiresIn) => {
+    mockCurrentUser = signedInUser([null, refreshedCognitoSession]);
+
+    const token = await getAuthorizationToken({
+      accessToken: 'old-jwt',
+      expiresAt: Date.now() + expiresIn,
+    });
+
+    expect(token).toBe('refreshed-jwt');
+    expect(mockCurrentUser.getSession).toHaveBeenCalledTimes(1);
+  });
+
+  test('rejects with AUTH_ERROR when the session cannot be refreshed', async () => {
+    mockCurrentUser = signedInUser([new Error('refresh token expired'), null]);
+
+    await expect(
+      getAuthorizationToken({ accessToken: 'old-jwt', expiresAt: Date.now() - 1000 })
+    ).rejects.toEqual({ kind: 'AUTH_ERROR' });
+    expect(mockCurrentUser.signOut).toHaveBeenCalled();
   });
 });

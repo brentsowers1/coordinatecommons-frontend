@@ -1,140 +1,125 @@
-// Integration test (task 19.3): successful login followed by the
-// Requirement 4 load populating the map with the Visit_Record_API's
-// returned visited states (Requirements 1.6, 1.7).
-//
-// This exercises the REAL component tree end to end, across the mocked
-// `authenticationService.login` / `fetch` boundary, rather than testing any
-// one layer in isolation (each of those layers already has its own
-// dedicated unit/property tests elsewhere):
-//
-//   AuthGate (session === null) -> MapPage -> MapView (guest: no visited
-//     states fetch) -> user clicks LoginPromptBanner's "Log in" link
-//     -> LoginPage/LoginForm
-//       -> authenticationService.login() (mocked) resolves a Session
-//         -> LoginPage's handleLoginSuccess sets useSession + clears the
-//            visited-places store (useVisitedPlaceIdsByCategory)
-//           -> AuthGate observes session !== null, switches back to MapPage
-//             -> MapView (now with a non-null session) mounts
-//               useVisitedStatesLoader(session), which calls
-//               listVisitedStates(session) (mocked fetch) for the
-//               Visit_Record_API's /visit endpoint
-//                 -> once that load's status becomes 'ready', MapView's
-//                    sync effect applies the result to the 'us-state' slice
-//                    of the SHARED useVisitedPlaceIdsByCategory store
-//                      -> asserted here via a probe component, and (per
-//                         Requirement 6) is what StateBoundaryOverlay reads
-//                         to color the corresponding regions.
-//
-// Fixtures/patterns (fake Maps API constructors, region GeoJSON fixture,
-// script-tag onload triggering, shared-state reset harness) are adapted
-// from MapView.test.js's own smoke test and LoginPage.test.js's
-// login-mocking convention.
+// Logging in from the map, through the real AuthGate, LoginPage and MapView,
+// with Cognito (`login`, `restoreSession`) and `fetch` mocked. The marks a
+// guest made before logging in are discarded, the user's own records are
+// loaded and drawn on the map's Data layer, and a save made afterwards is
+// still shown after switching to another category and back.
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 
 import { AuthGate } from './AuthGate';
 import { GOOGLE_MAPS_SCRIPT_ID } from './useGoogleMapsLoader';
-import { updateVisitedPlacesCache } from '../state/useVisitedPlacesLoader';
+import { NOT_VISITED_FILL_COLOR, VISITED_FILL_COLOR } from './resolveFillColor';
+import { clearPlaceBoundariesCache } from '../data/placeBoundaries';
+import { emptyPlaceIdsByCategory } from '../data/placeCategories';
+import { GUEST_VISITED_PLACES_STORAGE_KEY } from '../state/guestVisitedPlacesStorage';
 import {
-  useSession,
-  useVisitedPlaceIdsByCategory,
   usePendingPlaceIds,
+  useSelectedPlaceCategory,
+  useSession,
   useToastError,
+  useVisitedPlaceIdsByCategory,
+  useVisitedPlacesLoadStatus,
 } from '../state/sharedState';
 
 jest.mock('../services/authenticationService', () => ({
   ...jest.requireActual('../services/authenticationService'),
   login: jest.fn(),
+  restoreSession: jest.fn(),
 }));
 
-import { login } from '../services/authenticationService';
+import { login, restoreSession } from '../services/authenticationService';
 
-// A small, valid FeatureCollection covering the two stateIds the mocked
-// Visit_Record_API will report as visited (CA, NY), matching the shape
-// usePlaceBoundariesLoader()/parseRegionsFromGeoJson expect (see
-// MapView.test.js's own REGIONS_FIXTURE for the same pattern).
-const REGIONS_FIXTURE = {
-  type: 'FeatureCollection',
-  features: [
-    {
+function boundaryFile(placeIds) {
+  return {
+    type: 'FeatureCollection',
+    features: placeIds.map((placeId) => ({
       type: 'Feature',
-      properties: { stateId: 'CA', name: 'California' },
-      geometry: {
-        type: 'Polygon',
-        coordinates: [
-          [
-            [-10, -10],
-            [10, -10],
-            [10, 10],
-            [-10, 10],
-            [-10, -10],
-          ],
-        ],
-      },
-    },
-    {
-      type: 'Feature',
-      properties: { stateId: 'NY', name: 'New York' },
-      geometry: {
-        type: 'Polygon',
-        coordinates: [
-          [
-            [20, 20],
-            [30, 20],
-            [30, 30],
-            [20, 30],
-            [20, 20],
-          ],
-        ],
-      },
-    },
-  ],
+      properties: { stateId: placeId, name: placeId },
+      geometry: { type: 'Polygon', coordinates: [] },
+    })),
+  };
+}
+
+const BOUNDARY_FILES = {
+  '/data/stateBoundaries.geojson.json': boundaryFile(['CA', 'NV', 'NY']),
+  '/data/countryBoundaries.geojson.json': boundaryFile(['FR']),
 };
 
-function resetSharedState() {
-  function Reset() {
-    const [, setSession] = useSession();
-    const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-    const [, setPendingPlaceIds] = usePendingPlaceIds();
-    const [, setToastError] = useToastError();
-    React.useEffect(() => {
-      setSession(null);
-      setVisitedPlaceIdsByCategory({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
-      setPendingPlaceIds({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
-      setToastError(null);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-    return null;
-  }
-  const { unmount } = render(<Reset />);
-  unmount();
+// The user's stored records, returned by GET /visit for each category.
+const STORED_RECORDS = { 'us-state': ['CA', 'NY'], country: [] };
+
+function jsonResponse(body) {
+  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
 }
 
-function seedGuestVisitedStates(visitedStateIds) {
-  function Seed() {
-    const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-    React.useEffect(() => {
-      setVisitedPlaceIdsByCategory((previous) => ({
-        ...previous,
-        'us-state': visitedStateIds,
-      }));
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-    return null;
+function fakeFetch(url, init = {}) {
+  if (BOUNDARY_FILES[url]) {
+    return jsonResponse(BOUNDARY_FILES[url]);
   }
-
-  const { unmount } = render(<Seed />);
-  unmount();
-  updateVisitedPlacesCache('us-state', visitedStateIds);
+  const listMatch = /\/visit\?placeType=([^&]+)$/.exec(url);
+  if (listMatch && init.method === 'GET') {
+    const placeIds = STORED_RECORDS[decodeURIComponent(listMatch[1])] || [];
+    return jsonResponse({ placesVisited: placeIds.map((Id) => ({ Id })) });
+  }
+  // Saving a visit and recording the login.
+  return jsonResponse({});
 }
 
-// Probe reading the SHARED useVisitedPlaceIdsByCategory store (the
-// 'us-state' slice, per task 21.1) -- this, not any per-hook internal
-// state, is what StateBoundaryOverlay actually renders from (Requirement
-// 6), so asserting against it is what confirms the Requirement 4 load's
-// result was actually wired into the app rather than left stranded inside
-// useVisitedStatesLoader's own return value.
+// A map with just enough of the Google Maps Data layer for
+// PlaceBoundaryOverlay.
+function makeFakeMap() {
+  const listeners = { mouseover: [], mouseout: [], click: [] };
+  let features = [];
+  let style = {};
+  const featureFor = (placeId) =>
+    features.find((feature) => feature.getProperty('placeId') === placeId);
+  return {
+    setOptions: () => {},
+    data: {
+      addGeoJson: (featureCollection) => {
+        const added = featureCollection.features.map((feature) => ({
+          getProperty: (name) => feature.properties[name],
+        }));
+        features = features.concat(added);
+        return added;
+      },
+      remove: (feature) => {
+        features = features.filter((candidate) => candidate !== feature);
+      },
+      setStyle: (nextStyle) => {
+        style = nextStyle;
+      },
+      overrideStyle: () => {},
+      revertStyle: () => {},
+      addListener: (eventName, handler) => {
+        listeners[eventName].push(handler);
+        return {
+          remove: () => {
+            listeners[eventName] = listeners[eventName].filter((other) => other !== handler);
+          },
+        };
+      },
+    },
+    click: (placeId) => listeners.click.forEach((handler) => handler({ feature: featureFor(placeId) })),
+    fillColorOf: (placeId) => {
+      const feature = featureFor(placeId);
+      return feature && typeof style === 'function' ? style(feature).fillColor : undefined;
+    },
+  };
+}
+
+function setUpFakeGoogleMaps() {
+  const map = makeFakeMap();
+  window.google = {
+    maps: {
+      Map: jest.fn(() => map),
+      importLibrary: jest.fn().mockResolvedValue({}),
+    },
+  };
+  return map;
+}
+
 function VisitedStateIdsProbe() {
   const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   return (
@@ -144,156 +129,121 @@ function VisitedStateIdsProbe() {
   );
 }
 
-function setUpFakeGoogleMaps() {
-  const mapConstructor = jest.fn().mockImplementation(function Map(element, options) {
-    this.element = element;
-    this.options = options;
-    this.addListener = jest.fn(() => ({ remove: jest.fn() }));
-  });
-  const polygonConstructor = jest.fn().mockImplementation(function Polygon(options) {
-    this.options = options;
-    this.setMap = jest.fn();
-    this.setOptions = jest.fn();
-  });
-  window.google = {
-    maps: {
-      Map: mapConstructor,
-      Polygon: polygonConstructor,
-      importLibrary: jest.fn().mockResolvedValue({}),
-    },
-  };
-  return { mapConstructor, polygonConstructor };
+function resetSharedState() {
+  function Reset() {
+    const [, setSession] = useSession();
+    const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
+    const [, setVisitedPlacesLoadStatus] = useVisitedPlacesLoadStatus();
+    const [, setPendingPlaceIds] = usePendingPlaceIds();
+    const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
+    const [, setToastError] = useToastError();
+    React.useEffect(() => {
+      setSession(null);
+      setVisitedPlaceIdsByCategory(emptyPlaceIdsByCategory());
+      setVisitedPlacesLoadStatus({});
+      setPendingPlaceIds(emptyPlaceIdsByCategory());
+      setSelectedPlaceCategory('us-state');
+      setToastError(null);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+  }
+  const { unmount } = render(<Reset />);
+  unmount();
 }
 
-function getMapScriptTag() {
-  const scriptTag = document.getElementById(GOOGLE_MAPS_SCRIPT_ID);
-  expect(scriptTag).not.toBeNull();
-  return scriptTag;
+// Lets pending requests and the state updates they cause finish.
+async function settle(callback = () => {}) {
+  await act(async () => {
+    callback();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
+
+function visitListCalls(placeCategory) {
+  return global.fetch.mock.calls.filter(
+    ([url, init]) => url.endsWith(`/visit?placeType=${placeCategory}`) && init?.method === 'GET'
+  );
+}
+
+const originalFetch = global.fetch;
 
 beforeEach(() => {
+  window.localStorage.clear();
+  window.history.replaceState({}, '', '/');
+  clearPlaceBoundariesCache();
   login.mockReset();
+  restoreSession.mockReset();
+  restoreSession.mockResolvedValue(null);
+  global.fetch = jest.fn(fakeFetch);
   resetSharedState();
 });
 
 afterEach(() => {
   delete window.google;
-  global.fetch = undefined;
+  global.fetch = originalFetch;
   document.querySelectorAll(`#${GOOGLE_MAPS_SCRIPT_ID}`).forEach((scriptTag) => scriptTag.remove());
 });
 
-describe('Login followed by the Requirement 4 load (integration)', () => {
-  it('populates the shared visited-state store with exactly the Visit_Record_API-returned states after a successful login', async () => {
-    setUpFakeGoogleMaps();
-
-    // Distinguish the two fetch() consumers by URL: usePlaceBoundariesLoader()
-    // fetches the static boundary asset (relative path), while
-    // visitRecordApiClient.listVisitedStates() fetches the configured
-    // Visit_Record_API base URL + "/visit" (an absolute URL, per
-    // config.js's default). Both need to resolve successfully for this
-    // scenario to reach the assertion.
-    global.fetch = jest.fn((url) => {
-      if (typeof url === 'string' && url.includes('/visit')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve({ placesVisited: [{ Id: 'CA' }, { Id: 'NY' }] }),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve(REGIONS_FIXTURE),
-      });
-    });
-
+describe('logging in from the map (integration)', () => {
+  it('replaces the guest marks with the user\'s records, and keeps a later save across a category switch', async () => {
+    const map = setUpFakeGoogleMaps();
     render(
       <>
         <AuthGate />
         <VisitedStateIdsProbe />
       </>
     );
+    await settle(() => document.getElementById(GOOGLE_MAPS_SCRIPT_ID).onload());
+    await waitFor(() => expect(map.fillColorOf('NV')).toBe(NOT_VISITED_FILL_COLOR));
 
-    // Guest phase: session is null, so MapView renders the login prompt
-    // (guest path -- no /visit fetch yet).
-    expect(screen.getByTestId('login-prompt-login-link')).toBeInTheDocument();
-    expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe(JSON.stringify({}));
+    // A guest marks Nevada.
+    act(() => map.click('NV'));
+    expect(map.fillColorOf('NV')).toBe(VISITED_FILL_COLOR);
+    expect(visitListCalls('us-state')).toHaveLength(0);
 
-    // Get the map script rendered (task 12.2's loader) to 'ready' so
-    // MapView can clear its combined loading state once regions are ready
-    // too. This only needs to happen once; useGoogleMapsLoader's status is
-    // a module-level singleton shared across MapView's remounts below.
-    const scriptTag = getMapScriptTag();
-    act(() => {
-      scriptTag.onload();
-    });
-
-    // Let the (guest-phase) region fetch resolve so MapView finishes its
-    // initial guest render.
-    await waitFor(() => expect(screen.getByTestId('map-view')).toBeInTheDocument());
-
-    // Seed a guest mark plus a stale loader cache from a previous session
-    // (guest clicks never write that cache). Login must clear both, or the
-    // stale cache would be reused instead of loading the user's records.
-    seedGuestVisitedStates({ NV: true });
-    expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe(
-      JSON.stringify({ NV: true })
-    );
-
-    // Trigger the login prompt link.
     fireEvent.click(screen.getByTestId('login-prompt-login-link'));
-    expect(screen.getByLabelText(/username/i)).toBeInTheDocument();
-
-    // Mock a successful Cognito authentication.
     login.mockResolvedValue({
       username: 'alice',
       accessToken: 'test-access-token',
-      expiresAt: Date.now() + 100000,
+      expiresAt: Date.now() + 3600000,
     });
-
-    // Fill in credentials and submit (LoginPage/LoginForm's real
-    // validation + submit flow).
     fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'alice' } });
-    fireEvent.change(screen.getByLabelText(/password/i), {
-      target: { value: 'correct-password' },
-    });
-    // Scoped to the login form itself so the submit control is unambiguous.
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'correct-password' } });
     const loginForm = screen.getByLabelText(/username/i).closest('form');
     fireEvent.click(within(loginForm).getByRole('button', { name: /log in/i }));
 
-    // Requirements 1.6/1.7: successful authentication stores the Session,
-    // discards prior visited-state data, and AuthGate returns to MapPage,
-    // whose (freshly remounted) MapView now has a non-null session and
-    // triggers the Requirement 4 load. Wait for that whole chain to settle
-    // and the map to be showing again (regions fetch re-resolves for the
-    // new MapView instance; the map script loader is already 'ready').
-    await waitFor(() => expect(screen.getByTestId('map-view')).toBeInTheDocument());
-
-    // The login control disappears once signed in, replaced by the "Log
-    // out" control (TopNav hides one and shows the other based on
-    // useSession -- see TopNav.js), confirming we're actually past the
-    // login flow.
-    expect(screen.queryByTestId('nav-login-link')).not.toBeInTheDocument();
-    expect(screen.getByTestId('nav-logout-link')).toBeInTheDocument();
-
-    // Requirement 1.6/1.7: the SHARED visited-state store ends up
-    // containing exactly the stateIds the mocked Visit_Record_API
-    // returned, confirming the Requirement 4 load was triggered by login
-    // and its result was applied to the store StateBoundaryOverlay renders
-    // from (Requirement 6).
     await waitFor(() =>
       expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe(
         JSON.stringify({ CA: true, NY: true })
       )
     );
+    expect(screen.getByTestId('nav-logout-link')).toBeInTheDocument();
+    expect(map.fillColorOf('CA')).toBe(VISITED_FILL_COLOR);
+    expect(map.fillColorOf('NV')).toBe(NOT_VISITED_FILL_COLOR);
+    expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
+    const [[, listInit]] = visitListCalls('us-state');
+    expect(listInit.headers.Authorization).toBe('test-access-token');
 
-    // Sanity check: the /visit endpoint was actually called (with the
-    // Authorization header carrying the new session's access token),
-    // confirming the load was genuinely triggered post-login rather than
-    // the store being populated some other way.
-    const visitCalls = global.fetch.mock.calls.filter(([url]) => url.includes('/visit'));
-    expect(visitCalls.length).toBeGreaterThan(0);
-    const [, visitRequestInit] = visitCalls[visitCalls.length - 1];
-    expect(visitRequestInit.headers.Authorization).toBe('test-access-token');
+    // The signed-in user marks Nevada, then switches to countries and back.
+    await settle(() => map.click('NV'));
+    const saveCall = global.fetch.mock.calls.find(
+      ([url, init]) => url.endsWith('/visit') && init?.method === 'POST'
+    );
+    expect(JSON.parse(saveCall[1].body)).toEqual({
+      placeId: 'NV',
+      placeType: 'us-state',
+      visited: true,
+    });
+
+    await settle(() => fireEvent.click(screen.getByTestId('nav-country-link')));
+    await waitFor(() => expect(map.fillColorOf('FR')).toBe(NOT_VISITED_FILL_COLOR));
+    await settle(() => fireEvent.click(screen.getByTestId('nav-us-state-link')));
+
+    await waitFor(() => expect(map.fillColorOf('NV')).toBe(VISITED_FILL_COLOR));
+    expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe(
+      JSON.stringify({ CA: true, NY: true, NV: true })
+    );
+    expect(visitListCalls('us-state')).toHaveLength(1);
   });
 });

@@ -1,180 +1,126 @@
-import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, renderHook, screen, act } from '@testing-library/react';
 
 import { PlaceInfoPanel } from './PlaceInfoPanel';
+import { emptyPlaceIdsByCategory } from '../data/placeCategories';
 import {
   useSelectedPlaceCategory,
   useInfoPanelPlaceId,
-  useVisitedPlaceIdsByCategory,
   usePendingPlaceIds,
   useLocalSaveNotice,
 } from '../state/sharedState';
 
-// Unit test for the fixed (non-tooltip) positioning of the State_Info_Panel
-// (task 15.7).
-// Feature: state-visit-tracker, Requirements: 10.1
-describe('PlaceInfoPanel - fixed (non-tooltip) positioning', () => {
-  it('renders as a static panel without cursor-position offsets', () => {
-    render(<PlaceInfoPanel regions={[]} />);
+const PLACES = [
+  { placeId: 'CA', name: 'California' },
+  { placeId: 'NV', name: 'Nevada' },
+];
 
-    const panel = screen.getByTestId('state-info-panel');
+// The shared stores the panel reads. They live at module scope, so every test
+// starts by resetting them.
+function renderStores() {
+  return renderHook(() => ({
+    setSelectedPlaceCategory: useSelectedPlaceCategory()[1],
+    setInfoPanelPlaceId: useInfoPanelPlaceId()[1],
+    setPendingPlaceIds: usePendingPlaceIds()[1],
+    setLocalSaveNotice: useLocalSaveNotice()[1],
+  })).result;
+}
 
-    expect(panel).toHaveStyle({ position: 'static' });
-    expect(panel.style.top).toBe('');
-    expect(panel.style.left).toBe('');
+let stores;
+
+beforeEach(() => {
+  stores = renderStores();
+  act(() => {
+    stores.current.setSelectedPlaceCategory('us-state');
+    stores.current.setInfoPanelPlaceId(null);
+    stores.current.setPendingPlaceIds(emptyPlaceIdsByCategory());
+    stores.current.setLocalSaveNotice(null);
   });
-
 });
 
-// Unit tests for the "saving..." indicator (a real, user-visible signal for
-// the in-flight-save lifecycle already tracked internally by
-// `usePendingPlaceIds`). Follows TopNav.test.js's `Setter` harness
-// convention for driving shared-state hooks (which live at module scope,
-// persisting across tests in this file) before rendering the component
-// under test.
-// Feature: state-visit-tracker, Requirements: 5.1, 5.2
-describe('PlaceInfoPanel - "saving..." indicator', () => {
-  const CA_REGION = { placeId: 'CA', name: 'California' };
+afterEach(() => {
+  jest.useRealTimers();
+});
 
-  function Setter({ infoPanelPlaceId, visitedPlaceIds, pendingPlaceIds }) {
-    const [, setInfoPanelPlaceId] = useInfoPanelPlaceId();
-    const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-    const [, setPendingPlaceIds] = usePendingPlaceIds();
-    const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-    React.useEffect(() => {
-      setSelectedPlaceCategory('us-state');
-      setInfoPanelPlaceId(infoPanelPlaceId);
-      setVisitedPlaceIdsByCategory({ 'us-state': visitedPlaceIds, 'us-county': {}, 'canada-state': {}, country: {} });
-      setPendingPlaceIds({ 'us-state': pendingPlaceIds, 'us-county': {}, 'canada-state': {}, country: {} });
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-    return null;
-  }
+// The panel clears the info panel place when it mounts, so the place is
+// targeted after rendering, as the map overlay does on hover.
+function renderPanel(props, infoPanelPlaceId = 'CA') {
+  const view = render(<PlaceInfoPanel places={PLACES} {...props} />);
+  act(() => stores.current.setInfoPanelPlaceId(infoPanelPlaceId));
+  return view;
+}
 
-  function setUpSharedState({ infoPanelPlaceId = null, visitedPlaceIds = {}, pendingPlaceIds = {} } = {}) {
-    render(<Setter infoPanelPlaceId={infoPanelPlaceId} visitedPlaceIds={visitedPlaceIds} pendingPlaceIds={pendingPlaceIds} />);
-  }
+describe('PlaceInfoPanel', () => {
+  it('names the category noun in the placeholder', () => {
+    act(() => stores.current.setSelectedPlaceCategory('country'));
 
-  it('renders when the targeted state\'s placeId is a key in pendingPlaceIds', () => {
-    setUpSharedState({ infoPanelPlaceId: 'CA', pendingPlaceIds: { CA: true } });
+    render(<PlaceInfoPanel places={[]} />);
 
-    render(<PlaceInfoPanel regions={[CA_REGION]} />);
-
-    expect(screen.getByTestId('state-info-panel-saving')).toBeInTheDocument();
-    // Existing content rendering must be unaffected.
-    expect(screen.getByTestId('state-info-panel-content')).toHaveTextContent('California \u2014 Not visited');
+    expect(screen.getByTestId('state-info-panel-placeholder')).toHaveTextContent(
+      'Hover over or click a country to see its name and visited status.'
+    );
   });
 
-  it('does not render when nothing is targeted (placeholder shown)', () => {
-    setUpSharedState({ infoPanelPlaceId: null, pendingPlaceIds: { CA: true } });
+  it('shows the targeted place and its visited status from the props', () => {
+    const { rerender } = renderPanel({ visitedPlaceIds: {} });
+    expect(screen.getByTestId('state-info-panel-content')).toHaveTextContent(
+      'California \u2014 Not visited'
+    );
 
-    render(<PlaceInfoPanel regions={[CA_REGION]} />);
+    rerender(<PlaceInfoPanel places={PLACES} visitedPlaceIds={{ CA: true }} />);
+
+    expect(screen.getByTestId('state-info-panel-content')).toHaveTextContent(
+      'California \u2014 Visited'
+    );
+  });
+
+  it('clears the targeted place when the selected category changes', () => {
+    renderPanel({});
+    expect(screen.getByTestId('state-info-panel-content')).toBeInTheDocument();
+
+    act(() => stores.current.setSelectedPlaceCategory('canada-state'));
 
     expect(screen.getByTestId('state-info-panel-placeholder')).toBeInTheDocument();
-    expect(screen.queryByTestId('state-info-panel-saving')).not.toBeInTheDocument();
+  });
+});
+
+describe('PlaceInfoPanel - "Saving…" indicator', () => {
+  function setPending(byCategory) {
+    act(() => stores.current.setPendingPlaceIds({ ...emptyPlaceIdsByCategory(), ...byCategory }));
+  }
+
+  it('shows while the targeted place has a save in flight', () => {
+    setPending({ 'us-state': { CA: true } });
+
+    renderPanel({});
+
+    expect(screen.getByTestId('state-info-panel-saving')).toBeInTheDocument();
   });
 
-  it('does not render when the targeted state is not pending (content shown, but not saving)', () => {
-    setUpSharedState({ infoPanelPlaceId: 'CA', pendingPlaceIds: {} });
-
-    render(<PlaceInfoPanel regions={[CA_REGION]} />);
-
-    expect(screen.getByTestId('state-info-panel-content')).toBeInTheDocument();
+  it('does not show for another place, another category or a read-only view', () => {
+    setPending({ 'us-state': { NV: true }, 'canada-state': { CA: true } });
+    const { unmount } = renderPanel({});
     expect(screen.queryByTestId('state-info-panel-saving')).not.toBeInTheDocument();
-  });
+    unmount();
 
-  it('does not render when a DIFFERENT state (not the targeted one) is pending', () => {
-    setUpSharedState({ infoPanelPlaceId: 'CA', pendingPlaceIds: { NY: true } });
-
-    render(<PlaceInfoPanel regions={[CA_REGION]} />);
-
-    expect(screen.getByTestId('state-info-panel-content')).toBeInTheDocument();
+    setPending({ 'us-state': { CA: true } });
+    renderPanel({ readOnly: true });
     expect(screen.queryByTestId('state-info-panel-saving')).not.toBeInTheDocument();
   });
 });
 
-// "Saved locally" confirmation for a signed-out visitor's click.
-describe('PlaceInfoPanel - "Saved locally" confirmation', () => {
-  const CA_REGION = { placeId: 'CA', name: 'California' };
-  const NV_REGION = { placeId: 'NV', name: 'Nevada' };
-
-  function Setter({ infoPanelPlaceId, localSaveNotice, category = 'us-state' }) {
-    const [, setInfoPanelPlaceId] = useInfoPanelPlaceId();
-    const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-    const [, setLocalSaveNotice] = useLocalSaveNotice();
-    const [, setPendingPlaceIds] = usePendingPlaceIds();
-    React.useEffect(() => {
-      setSelectedPlaceCategory(category);
-      setInfoPanelPlaceId(infoPanelPlaceId);
-      setLocalSaveNotice(localSaveNotice);
-      setPendingPlaceIds({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-    return null;
+describe('PlaceInfoPanel - "Saved locally" notice', () => {
+  function setNotice(placeId, placeCategory = 'us-state') {
+    act(() => stores.current.setLocalSaveNotice({ placeCategory, placeId }));
   }
 
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
-  it('shows "Saved locally" for the place that was just saved', () => {
-    render(
-      <Setter
-        infoPanelPlaceId="CA"
-        localSaveNotice={{ placeCategory: 'us-state', placeId: 'CA' }}
-      />
-    );
-    render(<PlaceInfoPanel regions={[CA_REGION, NV_REGION]} />);
+  it('shows for the place just saved and disappears after 3 seconds', () => {
+    jest.useFakeTimers();
+    renderPanel({});
+    setNotice('CA');
 
     expect(screen.getByTestId('state-info-panel-saved-locally')).toHaveTextContent(
       /^Saved locally$/
     );
-  });
-
-  it('does not show it for a different place or category', () => {
-    render(
-      <Setter
-        infoPanelPlaceId="NV"
-        localSaveNotice={{ placeCategory: 'us-state', placeId: 'CA' }}
-      />
-    );
-    const { unmount } = render(<PlaceInfoPanel regions={[CA_REGION, NV_REGION]} />);
-    expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
-    unmount();
-
-    render(
-      <Setter
-        infoPanelPlaceId="CA"
-        category="country"
-        localSaveNotice={{ placeCategory: 'us-state', placeId: 'CA' }}
-      />
-    );
-    render(<PlaceInfoPanel regions={[CA_REGION]} />);
-    expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
-  });
-
-  it('does not show it on a read-only (shared) view', () => {
-    render(
-      <Setter
-        infoPanelPlaceId="CA"
-        localSaveNotice={{ placeCategory: 'us-state', placeId: 'CA' }}
-      />
-    );
-    render(<PlaceInfoPanel regions={[CA_REGION]} readOnly />);
-
-    expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
-  });
-
-  it('disappears after a few seconds', () => {
-    jest.useFakeTimers();
-    render(
-      <Setter
-        infoPanelPlaceId="CA"
-        localSaveNotice={{ placeCategory: 'us-state', placeId: 'CA' }}
-      />
-    );
-    render(<PlaceInfoPanel regions={[CA_REGION]} />);
-    expect(screen.getByTestId('state-info-panel-saved-locally')).toBeInTheDocument();
 
     act(() => {
       jest.advanceTimersByTime(2999);
@@ -184,104 +130,21 @@ describe('PlaceInfoPanel - "Saved locally" confirmation', () => {
     act(() => {
       jest.advanceTimersByTime(1);
     });
-
     expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
   });
-});
 
-// Unit test for reading `useSelectedPlaceCategory` and scoping both
-// `visitedPlaceIds` and the pending-ids lookup to it (task 30.1), mirroring
-// PlaceVisitStatusLists.test.js's own category-scoping test (task 21.8).
-// Feature: state-visit-tracker, Requirements: 15.4
-describe('PlaceInfoPanel - Selected_Place_Category scoping', () => {
-  afterEach(() => {
-    // Reset useSelectedPlaceCategory back to its default between tests,
-    // since it lives at module scope and persists across tests in this
-    // file (same convention as the other Setter harnesses in this file).
-    function ResetSetter() {
-      const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-      const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-      const [, setPendingPlaceIds] = usePendingPlaceIds();
-      const [, setInfoPanelPlaceId] = useInfoPanelPlaceId();
-      React.useEffect(() => {
-        setSelectedPlaceCategory('us-state');
-        setVisitedPlaceIdsByCategory({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
-        setPendingPlaceIds({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
-        setInfoPanelPlaceId(null);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, []);
-      return null;
-    }
-    render(<ResetSetter />);
-  });
+  it('does not show for another place, another category or a read-only view', () => {
+    const { unmount } = renderPanel({}, 'NV');
+    setNotice('CA');
+    expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
 
-  const SHARED_PLACE_ID = 'CA';
-  const US_REGION = { placeId: SHARED_PLACE_ID, name: 'California' };
-  const CANADA_REGION = { placeId: SHARED_PLACE_ID, name: 'Alberta' };
+    setNotice('CA', 'country');
+    act(() => stores.current.setInfoPanelPlaceId('CA'));
+    expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
+    unmount();
 
-  function FullSetter({ selectedPlaceCategory, visitedPlaceIdsByCategory, pendingPlaceIdsByCategory }) {
-    const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-    const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-    const [, setPendingPlaceIds] = usePendingPlaceIds();
-    const [, setInfoPanelPlaceId] = useInfoPanelPlaceId();
-    React.useEffect(() => {
-      setVisitedPlaceIdsByCategory(visitedPlaceIdsByCategory);
-      setPendingPlaceIds(pendingPlaceIdsByCategory);
-      setInfoPanelPlaceId(SHARED_PLACE_ID);
-      setSelectedPlaceCategory(selectedPlaceCategory);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-    return null;
-  }
-
-  it('reflects the currently selected category\'s visited/saving slice, not always the us-state slice', () => {
-    // 'us-state' slice: CA not visited, not pending.
-    // 'canada-state' slice: CA (here standing in for Alberta) visited AND
-    // pending, targeted by the same shared placeId. Selecting
-    // 'canada-state' must show the canada-state region's name, "Visited",
-    // and the saving indicator. `regions` is scoped to just the
-    // canada-state region, matching how MapView only ever passes the
-    // Selected_Place_Category's own boundary list.
-    render(
-      <FullSetter
-        selectedPlaceCategory="canada-state"
-        visitedPlaceIdsByCategory={{ 'us-state': {}, 'us-county': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
-        pendingPlaceIdsByCategory={{ 'us-state': {}, 'us-county': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
-      />
-    );
-
-    render(<PlaceInfoPanel regions={[CANADA_REGION]} />);
-
-    expect(screen.getByTestId('state-info-panel-content')).toHaveTextContent('Alberta \u2014 Visited');
-    expect(screen.getByTestId('state-info-panel-saving')).toBeInTheDocument();
-  });
-
-  it('reflects the us-state slice when us-state is selected, even if canada-state has the same placeId visited and pending', () => {
-    function SwitchBackSetter() {
-      const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-      React.useEffect(() => {
-        setSelectedPlaceCategory('us-state');
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, []);
-      return null;
-    }
-
-    // Same shared-state setup as above: 'us-state' slice has CA neither
-    // visited nor pending, while 'canada-state' has it both.
-    render(
-      <FullSetter
-        selectedPlaceCategory="canada-state"
-        visitedPlaceIdsByCategory={{ 'us-state': {}, 'us-county': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
-        pendingPlaceIdsByCategory={{ 'us-state': {}, 'us-county': {}, 'canada-state': { [SHARED_PLACE_ID]: true }, country: {} }}
-      />
-    );
-    render(<SwitchBackSetter />);
-
-    // Once switched back to 'us-state', MapView would pass the us-state
-    // region list instead -- simulated here by passing US_REGION.
-    render(<PlaceInfoPanel regions={[US_REGION]} />);
-
-    expect(screen.getByTestId('state-info-panel-content')).toHaveTextContent('California \u2014 Not visited');
-    expect(screen.queryByTestId('state-info-panel-saving')).not.toBeInTheDocument();
+    renderPanel({ readOnly: true });
+    setNotice('CA');
+    expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
   });
 });

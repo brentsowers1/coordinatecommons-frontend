@@ -1,11 +1,23 @@
 import fc from 'fast-check';
-import { PLACE_CATEGORIES } from '../routing/routes';
+import { PLACE_CATEGORIES } from '../data/placeCategories';
+import { getAuthorizationToken } from './authenticationService';
 import {
   listPublicVisitedPlaces,
   listVisitedPlaces,
   saveUserAttributes,
   saveVisitedPlace,
 } from './visitRecordApiClient';
+
+// The session's own token is used unless a test says otherwise, so no test
+// depends on the clock or on Cognito.
+jest.mock('./authenticationService', () => ({
+  getAuthorizationToken: jest.fn(),
+}));
+
+beforeEach(() => {
+  getAuthorizationToken.mockReset();
+  getAuthorizationToken.mockImplementation((session) => Promise.resolve(session.accessToken));
+});
 
 // Arbitrary for a non-null Session, varying only the accessToken (the field
 // that matters for the Authorization header); other fields are along for
@@ -148,6 +160,32 @@ describe('visitRecordApiClient', () => {
       ),
       { numRuns: 100 }
     );
+  });
+
+  it('sends the refreshed token for a session whose token is expiring', async () => {
+    const session = { username: 'alice', accessToken: 'expiring-token', expiresAt: Date.now() };
+    getAuthorizationToken.mockResolvedValueOnce('refreshed-token');
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ placesVisited: [] }),
+    });
+
+    await listVisitedPlaces(session, 'us-state');
+
+    expect(getAuthorizationToken).toHaveBeenCalledWith(session);
+    expect(global.fetch.mock.calls[0][1].headers.Authorization).toBe('refreshed-token');
+  });
+
+  it('rejects with AUTH_ERROR without fetching when the session cannot be refreshed', async () => {
+    const session = { username: 'alice', accessToken: 'expired-token', expiresAt: 1 };
+    getAuthorizationToken.mockRejectedValueOnce({ kind: 'AUTH_ERROR' });
+    global.fetch = jest.fn();
+
+    await expect(saveVisitedPlace(session, 'us-state', 'CA', true)).rejects.toEqual({
+      kind: 'AUTH_ERROR',
+    });
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it.each(PLACE_CATEGORIES)(

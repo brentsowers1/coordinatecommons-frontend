@@ -3,17 +3,16 @@ import { useSelectedPlaceCategory } from '../state/sharedState';
 import { MapPage } from './MapPage';
 
 /**
- * The category-specific editor route. It keeps the URL and the shared
- * Selected_Place_Category in sync, then reuses the existing map editor.
+ * The editor URL for one category (`/places/my/<category>`). Selects that
+ * category and shows the normal map.
  *
  * @param {Object} props
- * @param {'us-state' | 'canada-state' | 'country'} props.placeCategory
+ * @param {string} props.placeCategory
  * @param {() => void} [props.onRequestLogin]
  * @param {() => void} [props.onRequestSignUp]
  */
 export function PlaceEditorPage({ placeCategory, onRequestLogin, onRequestSignUp }) {
   const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
-
   React.useLayoutEffect(() => {
     setSelectedPlaceCategory(placeCategory);
   }, [placeCategory, setSelectedPlaceCategory]);

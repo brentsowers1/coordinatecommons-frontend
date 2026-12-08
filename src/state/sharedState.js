@@ -1,70 +1,52 @@
+// App-wide state, shared with make-shared-state-hook. Each hook works like
+// useState and needs no provider. Every component that calls a hook
+// re-renders when its value changes, even if it only uses the setter, so
+// call a hook only where it is needed. Session start and end, which reset
+// several of these together, are in session.js.
 import React from 'react';
 import { makeSharedStateHook } from 'make-shared-state-hook';
+import { emptyPlaceIdsByCategory } from '../data/placeCategories';
 import { loadGuestVisitedPlaceIds } from './guestVisitedPlacesStorage';
 
-// Session: null when signed out, otherwise { username, accessToken, expiresAt }
+// null when signed out, otherwise { username, accessToken, expiresAt }.
 export const useSession = makeSharedStateHook(React, null);
 
-// The single Place_Category currently displayed and tracked. Defaults to
-// 'us-state' (Requirement 13.3). Introduced by task 21.1 as the foundation
-// for the Place_Category-aware rename; nothing reads/writes this yet other
-// than defaulting every existing us-states-only call site to that one slice.
+// The place category shown on the map.
 export const useSelectedPlaceCategory = makeSharedStateHook(React, 'us-state');
 
-// Visited places, partitioned by Place_Category first, then by placeId, for
-// O(1) membership checks scoped to a single category and to keep every
-// other category's data untouched when switching (Requirements 14.6, 15.1).
-// Replaces the former flat `useVisitedStateIds`'s `{ [stateId]: true }`
-// shape -- every existing call site now reads/writes only the 'us-state'
-// slice so existing behavior is unchanged (task 21.1).
-// { [placeCategory]: { [placeId]: true } }
-//
-// The initial value is the signed-out visitor's marks saved in this browser's
-// local storage (see guestVisitedPlacesStorage.js), so they are remembered on a
-// later visit. Signed-in sessions replace this value with the user's own
-// records, and the restored-session path in AuthGate discards it.
+// Visited places: { [placeCategory]: { [placeId]: true } }. This is the only
+// copy of the viewer's visited places. It starts with the marks a signed-out
+// visitor saved in this browser; a signed-in user's records are loaded into it
+// by visitedPlaces.js.
 export const useVisitedPlaceIdsByCategory = makeSharedStateHook(
   React,
   loadGuestVisitedPlaceIds()
 );
 
+// Loading of the signed-in user's visited places:
+// { [placeCategory]: 'loading' | 'ready' | 'error' }. A missing category has
+// not been requested in the current session.
+export const useVisitedPlacesLoadStatus = makeSharedStateHook(React, {});
+
+// Places with a save in flight, in the same shape as the visited places.
+export const usePendingPlaceIds = makeSharedStateHook(React, emptyPlaceIdsByCategory());
+
+// The place shown in the info panel (hovered, or last tapped on touch
+// devices): null | placeId in the selected category.
+export const useInfoPanelPlaceId = makeSharedStateHook(React, null);
+
 // The place a signed-out visitor just marked or unmarked, shown briefly as
-// "Saved locally" in the info panel: null | { placeCategory, placeId }. A new
-// object is stored for every click so repeated clicks restart the display time.
+// "Saved locally": null | { placeCategory, placeId }. Every click stores a new
+// object, so repeated clicks restart the display time.
 export const useLocalSaveNotice = makeSharedStateHook(React, null);
 
 // Result of moving a new account's pre-sign-up marks into it at its first
-// login, shown as a dismissible banner: null | { transferred, failed }.
+// login: null | { transferred, failed }.
 export const useGuestTransferNotice = makeSharedStateHook(React, null);
 
-// Hover/last-click info panel target: null | placeId (scoped implicitly to
-// whichever category is Selected_Place_Category at read time -- see
-// PlaceInfoPanel, task 21.7). Renamed from `useInfoPanelStateId`.
-export const useInfoPanelPlaceId = makeSharedStateHook(React, null);
-
-// Set of placeIds with an in-flight save request, partitioned by
-// Place_Category the same way as useVisitedPlaceIdsByCategory:
-// { [placeCategory]: { [placeId]: true } }. Replaces the former flat
-// `usePendingStateIds`'s `{ [stateId]: true }` shape.
-export const usePendingPlaceIds = makeSharedStateHook(React, {
-  'us-state': {},
-  'us-county': {},
-  'canada-state': {},
-  country: {},
-});
-
-// Non-fatal, user-visible transient error banners (e.g. "update did not save")
+// A failed save shown to the user: null | { kind: 'TIMEOUT' | 'FAILURE' |
+// 'AUTH_ERROR' }.
 export const useToastError = makeSharedStateHook(React, null);
 
-// Short-lived value distinguishing *why* useSession most recently became
-// null: 'LOGOUT' for a manual logout, 'SESSION_ENDED' for a token expiry
-// or an auth-error response from the Visit_Record_API (see
-// sessionHandlers.js's `signOutReason` field), or null if not applicable /
-// not yet set (e.g. a guest who was never signed in at all). Read by
-// LoginPromptBanner (task 17.3) to distinguish an involuntary sign-out from
-// a deliberate one. NOTE: this task only adds this shared-state slot and
-// the component that reads it -- wiring every actual session-clearing call
-// site (LoginPage's future logout flow, handleApiAuthError,
-// checkSessionBeforeApiCall) to also set this value from the corresponding
-// handler's `signOutReason` field is a reasonable follow-up, not done here.
+// Why the session most recently ended: null | 'LOGOUT' | 'SESSION_ENDED'.
 export const useSignOutReason = makeSharedStateHook(React, null);

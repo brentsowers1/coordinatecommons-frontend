@@ -1,28 +1,19 @@
-// Top-level navigation for authenticated users. Map category links use real
-// URLs so they remain bookmarkable while their click handlers preserve SPA
-// navigation.
+// The top navigation, shown on every page whether or not anyone is signed in.
+// Links have real URLs so they can be bookmarked or opened in a new tab; a
+// normal click navigates within the app instead.
+import { useSession } from '../state/sharedState';
+import { NAVIGATION_PLACE_CATEGORIES, getPlaceCategory } from '../data/placeCategories';
+import { useSessionActions } from '../state/session';
 
-import {
-  useSession,
-  useVisitedPlaceIdsByCategory,
-  usePendingPlaceIds,
-  useSignOutReason,
-  useGuestTransferNotice,
-} from '../state/sharedState';
-import { PLACE_CATEGORY_MAP_ROUTES } from '../routing/routes';
-import { handleLogout } from '../services/sessionHandlers';
-import { clearVisitedPlacesCache } from '../state/useVisitedPlacesLoader';
-import { loadGuestVisitedPlaceIds } from '../state/guestVisitedPlacesStorage';
-import { signOutCurrentUser } from '../services/authenticationService';
+const NAVIGATION_LINKS = NAVIGATION_PLACE_CATEGORIES.map(getPlaceCategory);
 
 /**
  * @param {Object} props
- * @param {() => void} [props.onNavigateToMyPage] - Called when My Page is clicked.
- * @param {(placeCategory: string) => void} [props.onNavigateToPlaceCategory] - Called
- *   when a visible map category is selected.
- * @param {string | null} [props.activePlaceCategory] - Category selected by the
- *   current map URL.
- * @param {() => void} props.onRequestLogin - Called when Log in is clicked.
+ * @param {() => void} [props.onNavigateToMyPage]
+ * @param {(placeCategory: string) => void} [props.onNavigateToPlaceCategory]
+ * @param {string | null} [props.activePlaceCategory] - the category of the
+ *   map being shown, highlighted in the links.
+ * @param {() => void} props.onRequestLogin
  */
 export function TopNav({
   onNavigateToMyPage,
@@ -30,11 +21,8 @@ export function TopNav({
   activePlaceCategory = null,
   onRequestLogin,
 }) {
-  const [session, setSession] = useSession();
-  const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-  const [, setPendingPlaceIds] = usePendingPlaceIds();
-  const [, setSignOutReason] = useSignOutReason();
-  const [, setGuestTransferNotice] = useGuestTransferNotice();
+  const [session] = useSession();
+  const { endSession } = useSessionActions();
 
   function handleLoginClick(event) {
     event.preventDefault();
@@ -57,21 +45,7 @@ export function TopNav({
 
   function handleLogoutClick(event) {
     event.preventDefault();
-    const result = handleLogout();
-    signOutCurrentUser();
-    setSession(result.session);
-    // Show the visitor's own locally saved marks again, not the signed-in
-    // user's records.
-    setVisitedPlaceIdsByCategory(loadGuestVisitedPlaceIds());
-    setPendingPlaceIds({
-      'us-state': {},
-      'us-county': {},
-      'canada-state': {},
-      country: {},
-    });
-    clearVisitedPlacesCache();
-    setGuestTransferNotice(null);
-    setSignOutReason(result.signOutReason);
+    endSession('LOGOUT');
   }
 
   return (
@@ -93,24 +67,19 @@ export function TopNav({
             My Page
           </a>
         </li>
-        {PLACE_CATEGORY_MAP_ROUTES.filter(({ showInNavigation }) => showInNavigation).map(
-          ({ placeCategory, label, pathname }) => {
-            const isActive = activePlaceCategory === placeCategory;
-            return (
-              <li key={placeCategory}>
-                <a
-                  href={pathname}
-                  onClick={handlePlaceCategoryClick(placeCategory)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className="place-type-nav-link"
-                  data-testid={`nav-${placeCategory}-link`}
-                >
-                  {label}
-                </a>
-              </li>
-            );
-          }
-        )}
+        {NAVIGATION_LINKS.map(({ placeCategory, navigationLabel, mapPath }) => (
+          <li key={placeCategory}>
+            <a
+              href={mapPath}
+              onClick={handlePlaceCategoryClick(placeCategory)}
+              aria-current={activePlaceCategory === placeCategory ? 'page' : undefined}
+              className="place-type-nav-link"
+              data-testid={`nav-${placeCategory}-link`}
+            >
+              {navigationLabel}
+            </a>
+          </li>
+        ))}
         <li>
           {session ? (
             <a href="#" onClick={handleLogoutClick} data-testid="nav-logout-link">

@@ -1,19 +1,9 @@
-// Smoke tests for AuthGate (task 19.1).
+// AuthGate's routing: which page it shows, URL and category sync, the
+// session restore on reload, and the banners it renders above every page.
+// The pages and TopNav are mocked; their own behavior has its own tests.
 //
-// MapPage, LoginPage, and TopNav are mocked so this test only exercises
-// AuthGate's own navigation-state logic (see AuthGate.js's module comment
-// for the design rationale): default-to-MapPage (Requirement 1.1),
-// switching to LoginPage when TopNav's "Log in" control is used
-// (Requirement 1.2), and automatically returning to MapPage once
-// useSession becomes non-null (Requirements 1.6/1.7). Mocking TopNav here
-// (rather than using the real component) is consistent with this file's
-// existing style of mocking MapPage/LoginPage -- TopNav's own behavior
-// (which control it shows, logout wiring) is covered by TopNav.test.js.
-//
-// Shared-state note: `useSession` holds its value at module scope, so it
-// persists across tests within this file. A `beforeEach` resets it via a
-// small harness component before every test (matching LoginPage.test.js's
-// convention).
+// `useSession` and the other shared stores keep their values at module scope,
+// so `beforeEach` resets them.
 
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
@@ -21,6 +11,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import {
   useSession,
   useSelectedPlaceCategory,
+  useToastError,
   useVisitedPlaceIdsByCategory,
 } from '../state/sharedState';
 import { restoreSession } from '../services/authenticationService';
@@ -30,13 +21,9 @@ jest.mock('../services/authenticationService', () => ({
   restoreSession: jest.fn(() => Promise.resolve(null)),
 }));
 
-// The MapPage mock renders the REAL `LoginPromptBanner` with whatever
-// navigation callbacks AuthGate passes it, standing in for the
-// MapPage -> MapView -> banner nesting (whose own forwarding is covered by
-// MapPage.test.js/MapView.test.js). That keeps the heavy Maps
-// loader/region-fetch out of this file while still exercising the real
-// user-facing navigation added by Requirement 9.2: clicking the banner's
-// links from the map page shows Login_Page / Sign_Up_Page.
+// The MapPage mock renders the real LoginPromptBanner with the callbacks
+// AuthGate passes, standing in for MapPage -> MapView -> banner, so the
+// banner's links can be clicked without loading the map.
 jest.mock('./MapPage', () => {
   const { LoginPromptBanner } = require('./LoginPromptBanner');
   return {
@@ -120,9 +107,11 @@ import { AuthGate } from './AuthGate';
 function ResetSession() {
   const [, setSession] = useSession();
   const [, setSelectedPlaceCategory] = useSelectedPlaceCategory();
+  const [, setToastError] = useToastError();
   React.useEffect(() => {
     setSession(null);
     setSelectedPlaceCategory('us-state');
+    setToastError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;
@@ -365,7 +354,7 @@ describe('AuthGate', () => {
     expect(screen.queryByTestId('mock-signup-page')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mock-map-page')).not.toBeInTheDocument();
 
-    // Requirement 12.7: sign-up + confirmation never creates a Session.
+    // Signing up and confirming never creates a session.
     expect(screen.getByTestId('session-probe-signup')).toHaveTextContent('no-session');
 
     // The message passed to onSignUpComplete reaches LoginPage.
@@ -431,5 +420,31 @@ describe('AuthGate', () => {
       fireEvent.click(screen.getByTestId('mock-login-control'));
     });
     expect(screen.queryByTestId('mock-login-success-message')).not.toBeInTheDocument();
+  });
+
+  it('shows a failed save as a toast until it is dismissed', () => {
+    function ToastSetter() {
+      const [, setToastError] = useToastError();
+      return (
+        <button type="button" data-testid="set-toast" onClick={() => setToastError({ kind: 'TIMEOUT' })}>
+          Fail a save
+        </button>
+      );
+    }
+    render(
+      <>
+        <AuthGate />
+        <ToastSetter />
+      </>
+    );
+    expect(screen.queryByTestId('toast-error')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('set-toast'));
+    expect(screen.getByTestId('toast-error')).toHaveTextContent(
+      'Your change was not saved because the server did not respond.'
+    );
+
+    fireEvent.click(screen.getByTestId('toast-error-dismiss'));
+    expect(screen.queryByTestId('toast-error')).not.toBeInTheDocument();
   });
 });

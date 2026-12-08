@@ -3,7 +3,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 
 import { TopNav } from './TopNav';
 import { signOutCurrentUser } from '../services/authenticationService';
-import { emptyVisitedPlaceIds, setGuestPlaceVisited } from '../state/guestVisitedPlacesStorage';
+import { setGuestPlaceVisited } from '../state/guestVisitedPlacesStorage';
+import { emptyPlaceIdsByCategory } from '../data/placeCategories';
 import {
   useSession,
   useVisitedPlaceIdsByCategory,
@@ -21,8 +22,8 @@ function Setter({ session, visitedStateIds = {}, signOutReason = null }) {
 
   React.useEffect(() => {
     setSession(session);
-    setVisitedPlaceIdsByCategory({ ...emptyVisitedPlaceIds(), 'us-state': visitedStateIds });
-    setPendingPlaceIds(emptyVisitedPlaceIds());
+    setVisitedPlaceIdsByCategory({ ...emptyPlaceIdsByCategory(), 'us-state': visitedStateIds });
+    setPendingPlaceIds(emptyPlaceIdsByCategory());
     setSignOutReason(signOutReason);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

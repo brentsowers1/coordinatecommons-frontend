@@ -1,30 +1,34 @@
+// The map for the selected place category, with the info panel and the
+// visited / not visited lists below it. Shows the viewer's own places, or,
+// when `publicUsername` is set, that user's shared places without editing.
 import React from 'react';
 import { useGoogleMapsLoader } from './useGoogleMapsLoader';
 import { usePlaceBoundariesLoader } from '../data/placeBoundaries';
 import { formatCountyNameWithState } from '../data/usStateCounties';
 import { GoogleMapCanvas } from './GoogleMapCanvas';
-import { StateBoundaryOverlay } from './StateBoundaryOverlay';
-import { CountyBoundaryOverlay } from './CountyBoundaryOverlay';
+import {
+  HOVERED_COUNTY_STYLE,
+  HOVERED_PLACE_STYLE,
+  PlaceBoundaryOverlay,
+} from './PlaceBoundaryOverlay';
 import { StateOutlineOverlay } from './StateOutlineOverlay';
 import { PlaceInfoPanel } from './PlaceInfoPanel';
 import { PlaceVisitStatusLists } from './PlaceVisitStatusLists';
 import { LoginPromptBanner } from './LoginPromptBanner';
-import { useStateBoundaryClickHandler } from '../state/useStateBoundaryClickHandler';
 import {
+  useSelectedPlaceCategory,
   useSession,
   useVisitedPlaceIdsByCategory,
-  useSelectedPlaceCategory,
-  useInfoPanelPlaceId,
 } from '../state/sharedState';
-import { useVisitedPlacesLoader } from '../state/useVisitedPlacesLoader';
+import { usePlaceVisitToggle, useVisitedPlacesLoader } from '../state/visitedPlaces';
 import { usePublicVisitedPlacesLoader } from '../state/usePublicVisitedPlacesLoader';
 import {
   COUNTY_MINIMUM_ZOOM,
   useViewportCountyBoundaries,
 } from '../state/useViewportCountyBoundaries';
 
-// Geographic center of the contiguous United States. This is only used when
-// entering the county map from a viewport too wide for county detail.
+// Geographic center of the contiguous United States. Used when the county map
+// opens from a view too wide for county detail.
 export const COUNTY_INITIAL_CENTER = { lat: 39.8283, lng: -98.5795 };
 
 export function setMapMinimumZoomForCategory(map, isCounty) {
@@ -42,7 +46,8 @@ export function focusCountyMapAtMinimumZoom(map) {
   map.setZoom(COUNTY_MINIMUM_ZOOM);
 }
 
-export function countyRegionsFromFeatureCollection(featureCollection) {
+/** The counties in a county API response, named "County, ST". */
+export function countyPlacesFromFeatureCollection(featureCollection) {
   if (!featureCollection || !Array.isArray(featureCollection.features)) {
     return [];
   }
@@ -50,189 +55,120 @@ export function countyRegionsFromFeatureCollection(featureCollection) {
     .map((feature) => ({
       placeId: feature?.properties?.placeId,
       name: feature?.properties?.name,
-      polygons: [],
     }))
-    .filter((region) => typeof region.placeId === 'string' && typeof region.name === 'string')
-    .map((region) => ({
-      ...region,
-      name: formatCountyNameWithState(region.placeId, region.name),
-    }));
+    .filter((place) => typeof place.placeId === 'string' && typeof place.name === 'string')
+    .map((place) => ({ ...place, name: formatCountyNameWithState(place.placeId, place.name) }));
 }
 
-function StaticMapFailure({ mapScriptLoader, regionsLoader, onRequestLogin, onRequestSignUp, isReadOnly }) {
-  const failedSources = [];
-  if (mapScriptLoader.status === 'error') failedSources.push('map script');
-  if (regionsLoader.status === 'error') failedSources.push('boundary data');
-  const failureDescription =
-    failedSources.length === 2
-      ? 'The map failed to load and the region data failed to load.'
-      : failedSources[0] === 'map script'
-      ? 'The map failed to load.'
-      : 'The region data failed to load.';
-
+function MapScriptFailure({ onRetry }) {
   return (
-    <>
-      <div role="alert" data-testid="map-view-error">
-        <p>{failureDescription}</p>
-        {mapScriptLoader.status === 'error' ? (
-          <button type="button" onClick={mapScriptLoader.retry}>
-            Retry loading map
-          </button>
-        ) : null}
-        {regionsLoader.status === 'error' ? (
-          <button type="button" onClick={regionsLoader.retry}>
-            Retry loading region data
-          </button>
-        ) : null}
-      </div>
-      {!isReadOnly ? (
-        <LoginPromptBanner onRequestLogin={onRequestLogin} onRequestSignUp={onRequestSignUp} />
-      ) : null}
-    </>
+    <div role="alert" data-testid="map-view-error">
+      <p>The map failed to load.</p>
+      <button type="button" onClick={onRetry}>
+        Retry loading map
+      </button>
+    </div>
   );
 }
 
-/**
- * Renders the static place maps and the viewport-scoped county map. County
- * geometry is intentionally not loaded through the static asset loader.
- */
+function BoundaryDataFailure({ onRetry }) {
+  return (
+    <div role="alert" data-testid="map-view-error">
+      <p>The region data failed to load.</p>
+      <button type="button" onClick={onRetry}>
+        Retry loading region data
+      </button>
+    </div>
+  );
+}
+
+// MapView does not read the hovered place (PlaceInfoPanel does), so hovering
+// does not re-render it.
 export function MapView({ onRequestLogin, onRequestSignUp, publicUsername } = {}) {
   const mapScriptLoader = useGoogleMapsLoader();
-  const [selectedPlaceCategory] = useSelectedPlaceCategory();
-  const isCounty = selectedPlaceCategory === 'us-county';
+  const [placeCategory] = useSelectedPlaceCategory();
+  const isCounty = placeCategory === 'us-county';
   const isReadOnly = Boolean(publicUsername);
-  const regionsLoader = usePlaceBoundariesLoader(selectedPlaceCategory, !isCounty);
-  const [mapInstance, setMapInstance] = React.useState(null);
-  const countyBoundaries = useViewportCountyBoundaries(mapInstance, isCounty);
+  const boundaries = usePlaceBoundariesLoader(placeCategory);
+  const [map, setMap] = React.useState(null);
+  const countyBoundaries = useViewportCountyBoundaries(map, isCounty);
   const [session] = useSession();
-  const authenticatedVisitedPlaces = useVisitedPlacesLoader(
-    isReadOnly ? null : session,
-    selectedPlaceCategory
-  );
+  const ownVisitedPlaces = useVisitedPlacesLoader(placeCategory, !isReadOnly);
   const publicVisitedPlaces = usePublicVisitedPlacesLoader(
     isReadOnly ? publicUsername : null,
-    selectedPlaceCategory
+    placeCategory
   );
-  const {
-    status: visitedPlacesStatus,
-    visitedPlaceIds: loadedVisitedPlaceIds,
-    retry: retryVisitedPlacesLoad,
-  } = isReadOnly ? publicVisitedPlaces : authenticatedVisitedPlaces;
-  const [visitedPlaceIdsByCategory, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-  const displayedVisitedPlaceIds = isReadOnly
-    ? loadedVisitedPlaceIds
-    : visitedPlaceIdsByCategory[selectedPlaceCategory];
-  const [, setInfoPanelPlaceId] = useInfoPanelPlaceId();
-  const onPlaceBoundaryClick = useStateBoundaryClickHandler();
-  const overlayDataSource = publicUsername ? `public:${publicUsername}` : 'viewer';
+  const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
+  const visitedPlaceIds = isReadOnly
+    ? publicVisitedPlaces.visitedPlaceIds
+    : visitedPlaceIdsByCategory[placeCategory];
+  const visitedPlaces = isReadOnly ? publicVisitedPlaces : ownVisitedPlaces;
 
+  // Counties need zoom 5 or closer. Recenter first: raising `minZoom` makes
+  // Google clamp the zoom right away, after which the map would no longer
+  // look too wide and would stay wherever the previous category left it.
   React.useEffect(() => {
-    if (!isReadOnly && session && visitedPlacesStatus === 'ready') {
-      setVisitedPlaceIdsByCategory((previous) => ({
-        ...previous,
-        [selectedPlaceCategory]: loadedVisitedPlaceIds,
-      }));
-    }
-  }, [
-    isReadOnly,
-    loadedVisitedPlaceIds,
-    selectedPlaceCategory,
-    session,
-    setVisitedPlaceIdsByCategory,
-    visitedPlacesStatus,
-  ]);
-
-  React.useEffect(() => {
-    setInfoPanelPlaceId(null);
-  }, [selectedPlaceCategory, setInfoPanelPlaceId]);
-
-  // Counties require level 5 detail. Enforce that minimum while counties
-  // are selected, then restore the normal map minimum for other categories.
-  React.useEffect(() => {
-    // Focus first: raising `minZoom` makes Google Maps clamp the zoom to the
-    // new minimum right away, after which the map no longer looks "too wide"
-    // and would stay centered wherever the previous category left it.
     if (isCounty) {
-      focusCountyMapAtMinimumZoom(mapInstance);
+      focusCountyMapAtMinimumZoom(map);
     }
-    setMapMinimumZoomForCategory(mapInstance, isCounty);
-  }, [isCounty, mapInstance]);
+    setMapMinimumZoomForCategory(map, isCounty);
+  }, [isCounty, map]);
 
-  const staticMapLoading =
-    !isCounty && (mapScriptLoader.status === 'loading' || regionsLoader.status === 'loading');
-  const staticMapFailed =
-    !isCounty && (mapScriptLoader.status === 'error' || regionsLoader.status === 'error');
-  const countyMapFailed = isCounty && mapScriptLoader.status === 'error';
+  const featureCollection = isCounty
+    ? countyBoundaries.featureCollection
+    : boundaries.featureCollection;
+  const countyPlaces = React.useMemo(
+    () => countyPlacesFromFeatureCollection(countyBoundaries.featureCollection),
+    [countyBoundaries.featureCollection]
+  );
+  const places = isCounty ? countyPlaces : boundaries.places;
+  const handlePlaceClick = usePlaceVisitToggle(placeCategory);
 
-  if (staticMapFailed) {
+  const loginPrompt = isReadOnly ? null : (
+    <LoginPromptBanner onRequestLogin={onRequestLogin} onRequestSignUp={onRequestSignUp} />
+  );
+
+  if (mapScriptLoader.status === 'error') {
     return (
-      <StaticMapFailure
-        mapScriptLoader={mapScriptLoader}
-        regionsLoader={regionsLoader}
-        onRequestLogin={onRequestLogin}
-        onRequestSignUp={onRequestSignUp}
-        isReadOnly={isReadOnly}
-      />
+      <>
+        <MapScriptFailure onRetry={mapScriptLoader.retry} />
+        {loginPrompt}
+      </>
     );
   }
-
-  if (countyMapFailed) {
-    return (
-      <StaticMapFailure
-        mapScriptLoader={mapScriptLoader}
-        regionsLoader={{ status: 'ready', retry: () => {} }}
-        onRequestLogin={onRequestLogin}
-        onRequestSignUp={onRequestSignUp}
-        isReadOnly={isReadOnly}
-      />
-    );
-  }
-
-  if (staticMapLoading || (isCounty && mapScriptLoader.status !== 'ready')) {
+  if (mapScriptLoader.status !== 'ready') {
     return (
       <>
         <div role="status" data-testid="map-view-loading">Loading map&hellip;</div>
-        {!isReadOnly ? (
-          <LoginPromptBanner onRequestLogin={onRequestLogin} onRequestSignUp={onRequestSignUp} />
-        ) : null}
+        {loginPrompt}
       </>
     );
   }
 
-  const regions = isCounty
-    ? countyRegionsFromFeatureCollection(countyBoundaries.featureCollection)
-    : regionsLoader.placeBoundaries;
-
   return (
     <div data-testid="map-view">
-      <GoogleMapCanvas onMapReady={setMapInstance} />
-      {mapInstance && isCounty ? (
-        <CountyBoundaryOverlay
-          key={`county:${overlayDataSource}`}
-          map={mapInstance}
-          featureCollection={countyBoundaries.featureCollection}
-          onCountyBoundaryClick={onPlaceBoundaryClick}
+      <GoogleMapCanvas onMapReady={setMap} />
+      {map && featureCollection ? (
+        <PlaceBoundaryOverlay
+          key={placeCategory}
+          map={map}
+          featureCollection={featureCollection}
+          visitedPlaceIds={visitedPlaceIds}
+          hoveredStyle={isCounty ? HOVERED_COUNTY_STYLE : HOVERED_PLACE_STYLE}
+          onPlaceClick={handlePlaceClick}
           readOnly={isReadOnly}
-          visitedPlaceIdsOverride={isReadOnly ? displayedVisitedPlaceIds : undefined}
         />
       ) : null}
-      {mapInstance && isCounty ? (
+      {map && isCounty ? (
         <StateOutlineOverlay
-          key="state-outline"
-          map={mapInstance}
+          map={map}
           stateBoundaries={countyBoundaries.featureCollection?.stateBoundaries}
         />
       ) : null}
-      {mapInstance && !isCounty ? (
-        <StateBoundaryOverlay
-          key={`${selectedPlaceCategory}:${overlayDataSource}`}
-          map={mapInstance}
-          regions={regions}
-          onStateBoundaryClick={onPlaceBoundaryClick}
-          readOnly={isReadOnly}
-          visitedPlaceIdsOverride={isReadOnly ? displayedVisitedPlaceIds : undefined}
-        />
+      {boundaries.status === 'loading' ? (
+        <p role="status" data-testid="map-view-loading">Loading map&hellip;</p>
       ) : null}
+      {boundaries.status === 'error' ? <BoundaryDataFailure onRetry={boundaries.retry} /> : null}
       {isCounty && countyBoundaries.status === 'below-zoom' ? (
         <p data-testid="county-zoom-prompt">
           Zoom in to level {COUNTY_MINIMUM_ZOOM} to view county boundaries.
@@ -247,23 +183,17 @@ export function MapView({ onRequestLogin, onRequestSignUp, publicUsername } = {}
           <button type="button" onClick={countyBoundaries.retry}>Retry loading county boundaries</button>
         </div>
       ) : null}
-      <PlaceInfoPanel
-        regions={regions}
-        readOnly={isReadOnly}
-        visitedPlaceIdsOverride={isReadOnly ? displayedVisitedPlaceIds : undefined}
-      />
-      {!isReadOnly ? (
-        <LoginPromptBanner onRequestLogin={onRequestLogin} onRequestSignUp={onRequestSignUp} />
-      ) : null}
-      <PlaceVisitStatusLists
-        regions={regions}
-        isCounty={isCounty}
-        visitedPlaceIdsOverride={isReadOnly ? displayedVisitedPlaceIds : undefined}
-      />
-      {(isReadOnly || session) && visitedPlacesStatus === 'error' ? (
+      <PlaceInfoPanel places={places} visitedPlaceIds={visitedPlaceIds} readOnly={isReadOnly} />
+      {loginPrompt}
+      <PlaceVisitStatusLists places={places} visitedPlaceIds={visitedPlaceIds} isCounty={isCounty} />
+      {(isReadOnly || session) && visitedPlaces.status === 'error' ? (
         <div role="alert" data-testid="visited-states-load-error">
-          <p>{isReadOnly ? 'The shared visited places could not be loaded.' : 'Your visited places could not be loaded.'}</p>
-          <button type="button" onClick={retryVisitedPlacesLoad}>
+          <p>
+            {isReadOnly
+              ? 'The shared visited places could not be loaded.'
+              : 'Your visited places could not be loaded.'}
+          </p>
+          <button type="button" onClick={visitedPlaces.retry}>
             {isReadOnly ? 'Retry loading shared places' : 'Retry loading visited places'}
           </button>
         </div>

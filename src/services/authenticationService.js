@@ -1,17 +1,6 @@
-/**
- * Result of validating a username/password pair before attempting
- * authentication.
- *
- * Shape:
- *   { valid: true }
- *   { valid: false, reason: 'REQUIRED' }   // one or both fields are empty after trimming
- *   { valid: false, reason: 'TOO_LONG' }   // username > 128 chars or password > 256 chars
- *
- * `reason` is only present when `valid` is false, and is one of the two
- * string constants above so callers can map it to the appropriate
- * user-facing message (Requirements 1.3, 1.4).
- */
-
+// Cognito sign-in, sign-up and session handling. Every function rejects with
+// an app-level `{ kind }` object instead of a raw Cognito error, so no Cognito
+// details reach the UI.
 import {
   CognitoUser,
   CognitoUserPool,
@@ -22,203 +11,137 @@ import { config } from '../config';
 
 const MAX_USERNAME_LENGTH = 128;
 const MAX_PASSWORD_LENGTH = 256;
-
-// Requirement 12.3/12.4: practical upper bounds for the two Sign_Up_Page
-// fields that don't already have a limit defined by Requirement 1. 254 is
-// the practical maximum total length of an RFC 5321 email address; 128
-// mirrors MAX_USERNAME_LENGTH as a reasonable bound for the free-text
-// `custom:location` attribute (there is no Cognito-imposed limit known to
-// this app, so this is this app's own choice, not a pool constraint).
+// 254 is the practical maximum length of an email address. The location limit
+// is this app's own choice.
 const MAX_EMAIL_LENGTH = 254;
 const MAX_LOCATION_LENGTH = 128;
 
-// Requirement 1.5/1.9: the whole authentication attempt (Cognito round trip)
-// must complete within this window or be treated as unreachable/timed out.
-const LOGIN_TIMEOUT_MS = 10000;
+// Each Cognito round trip is abandoned after this long.
+const COGNITO_TIMEOUT_MS = 10000;
 
-// Requirement 12.4/12.7: sign-up and confirmation each get the same
-// 10-second timeout budget as login (Requirement 1.5/1.9), for the same
-// reason -- an unreachable/slow Cognito pool must not hang the UI
-// indefinitely.
-const SIGN_UP_TIMEOUT_MS = 10000;
-const CONFIRM_SIGN_UP_TIMEOUT_MS = 10000;
+// A token this close to expiring is refreshed before an API call uses it.
+const TOKEN_REFRESH_MARGIN_MS = 60 * 1000;
 
-// A pragmatic, non-RFC-5322 "does this look like an email" check: requires
-// a non-whitespace local part, an '@', and a non-whitespace domain part
-// containing at least one '.'. This intentionally under-validates rather
-// than over-validates -- Cognito itself is the final authority on whether
-// an email is acceptable; this is purely to catch obviously-wrong input
-// before spending a round trip (Requirement 12.4).
+// Catches obviously wrong input only. Cognito decides what it accepts.
 const SIMPLE_EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 
 let cachedUserPool = null;
 
-/**
- * Lazily constructs (and caches) the CognitoUserPool from config.cognito.
- * Lazy so that importing this module never throws even if config.cognito
- * values are placeholders (e.g. in tests that only exercise
- * validateCredentials).
- */
+// Created on first use, so importing this module never fails when the
+// Cognito settings are placeholders.
 function getUserPool() {
   if (!cachedUserPool) {
     const poolOptions = {
       UserPoolId: config.cognito.userPoolId,
       ClientId: config.cognito.clientId,
     };
-
-    // Cognito defaults to localStorage. Use sessionStorage instead so its
-    // tokens survive reloads in the current browser tab but normally expire
-    // when the tab/browser session ends.
+    // sessionStorage keeps the tokens across reloads in this tab, but
+    // normally not after the browser session ends. Cognito's default is
+    // localStorage.
     try {
       if (typeof window !== 'undefined' && window.sessionStorage) {
         poolOptions.Storage = window.sessionStorage;
       }
     } catch {
-      // Let the SDK fall back to its own storage implementation when the
-      // browser blocks access to sessionStorage.
+      // The SDK falls back to its own storage when sessionStorage is blocked.
     }
-
     cachedUserPool = new CognitoUserPool(poolOptions);
   }
   return cachedUserPool;
 }
 
-/**
- * Pure validation function for login credentials. Does not call Cognito or
- * any other service.
- *
- * Trims both `username` and `password` before checking emptiness. Rejects
- * with reason 'REQUIRED' if either is empty after trimming (Requirement 1.4).
- * Rejects with reason 'TOO_LONG' if the trimmed username exceeds
- * MAX_USERNAME_LENGTH characters or the trimmed password exceeds
- * MAX_PASSWORD_LENGTH characters (Requirement 1.3). Otherwise accepts.
- *
- * @param {string} username
- * @param {string} password
- * @returns {{ valid: true } | { valid: false, reason: 'REQUIRED' | 'TOO_LONG' }}
- */
-export function validateCredentials(username, password) {
-  const trimmedUsername = typeof username === 'string' ? username.trim() : '';
-  const trimmedPassword = typeof password === 'string' ? password.trim() : '';
-
-  if (trimmedUsername.length === 0 || trimmedPassword.length === 0) {
-    return { valid: false, reason: 'REQUIRED' };
-  }
-
-  if (
-    trimmedUsername.length > MAX_USERNAME_LENGTH ||
-    trimmedPassword.length > MAX_PASSWORD_LENGTH
-  ) {
-    return { valid: false, reason: 'TOO_LONG' };
-  }
-
-  return { valid: true };
+function createCognitoUser(username) {
+  const userPool = getUserPool();
+  return new CognitoUser({ Username: username, Pool: userPool, Storage: userPool.storage });
 }
 
 /**
- * Attempts to authenticate against the configured Cognito user pool
- * (design.md: "AuthenticationService").
- *
- * Design/validation-error note: design.md and Requirement 1 describe
- * client-side validation (via `validateCredentials`) as blocking submission
- * on the Login_Page *before* `login()` is ever called (Requirement 1.4) —
- * that is the common path, and this is where the "both fields are
- * required"/length messaging is expected to originate. `login()` still
- * validates defensively (it should never be trusted to receive only
- * pre-validated input), but since Requirement 1.8/1.9 only define
- * `INVALID_CREDENTIALS` and `TIMEOUT_OR_UNREACHABLE` as the two login
- * failure kinds Login_Page needs to distinguish, a defensive validation
- * failure here is surfaced as `INVALID_CREDENTIALS` rather than inventing a
- * third rejection kind — this keeps the contract LoginForm/LoginPage (task
- * 18.x) need to handle limited to the two kinds Requirement 1 defines. It
- * also avoids an unnecessary Cognito round trip for input that is already
- * known to be invalid.
- *
- * Resolves with a Session object on success:
- *   { username, accessToken, expiresAt }
- * Rejects with one of:
- *   { kind: 'INVALID_CREDENTIALS' }
- *   { kind: 'TIMEOUT_OR_UNREACHABLE' }
- *
- * Never resolves with a Session unless Cognito itself reports success
- * (design.md Property 3 / Requirements 1.8, 1.9, 8.5).
- *
- * @param {string} username
- * @param {string} password
- * @returns {Promise<{ username: string, accessToken: string, expiresAt: number }>}
+ * Builds the app's session from a Cognito session. The API authorizer checks
+ * Cognito's ID token, so that is the token stored as `accessToken`.
  */
-export async function login(username, password) {
-  const validation = validateCredentials(username, password);
-  if (!validation.valid) {
-    // See comment above: defensive-validation failures are reported as
-    // INVALID_CREDENTIALS since Requirement 1 only defines that kind and
-    // TIMEOUT_OR_UNREACHABLE for login() to distinguish.
-    throw { kind: 'INVALID_CREDENTIALS' };
-  }
+function toAppSession(username, cognitoSession) {
+  const idToken = cognitoSession.getIdToken();
+  return {
+    username,
+    accessToken: idToken.getJwtToken(),
+    expiresAt: idToken.getExpiration() * 1000,
+  };
+}
 
-  const userPool = getUserPool();
-  const cognitoUser = new CognitoUser({
-    Username: username.trim(),
-    Pool: userPool,
-    Storage: userPool.storage,
-  });
-
-  const authenticationDetails = new AuthenticationDetails({
-    Username: username.trim(),
-    Password: password.trim(),
-  });
-
-  const authenticationPromise = new Promise((resolve, reject) => {
-    cognitoUser.authenticateUser(authenticationDetails, {
-      onSuccess: (session) => {
-        // The Visit_Record_API's Lambda authorizer validates Cognito's ID
-        // token, not the access token, so the ID token is what gets stored
-        // in the Session's `accessToken` field (see Session shape below).
-        const idToken = session.getIdToken();
-        resolve({
-          username: username.trim(),
-          accessToken: idToken.getJwtToken(),
-          // Cognito's `exp` claim is in epoch seconds; convert to epoch ms
-          // to match the Session shape's `expiresAt` (design.md).
-          expiresAt: idToken.getExpiration() * 1000,
-        });
-      },
-      onFailure: (err) => {
-        // Requirement 8.5: never surface raw Cognito errors. Credential
-        // rejections map to INVALID_CREDENTIALS; anything else (network
-        // failure, service outage, unexpected error shape) is treated as
-        // unreachable rather than leaking Cognito-specific error details.
-        const code = err && err.code;
-        if (code === 'NotAuthorizedException' || code === 'UserNotFoundException') {
-          reject({ kind: 'INVALID_CREDENTIALS' });
-        } else {
-          reject({ kind: 'TIMEOUT_OR_UNREACHABLE' });
-        }
-      },
-    });
-  });
-
+/** Rejects with `{ kind: 'TIMEOUT_OR_UNREACHABLE' }` if `promise` takes too long. */
+async function withCognitoTimeout(promise) {
   let timeoutId;
-  const timeoutPromise = new Promise((_, reject) => {
-    timeoutId = setTimeout(() => {
-      reject({ kind: 'TIMEOUT_OR_UNREACHABLE' });
-    }, LOGIN_TIMEOUT_MS);
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => reject({ kind: 'TIMEOUT_OR_UNREACHABLE' }), COGNITO_TIMEOUT_MS);
   });
-
   try {
-    return await Promise.race([authenticationPromise, timeoutPromise]);
+    return await Promise.race([promise, timeout]);
   } finally {
     clearTimeout(timeoutId);
   }
 }
 
 /**
- * Restores the current Cognito session from sessionStorage after a page
- * reload. Cognito can refresh an expired ID token using its stored refresh
- * token, so callers receive the same app-level Session shape as login().
+ * Checks login fields without calling Cognito. Both values are trimmed first.
  *
- * Invalid or missing sessions resolve to null. Storage/configuration errors
- * are treated as a signed-out state so startup never gets stuck on auth.
+ * @returns {{ valid: true } | { valid: false, reason: 'REQUIRED' | 'TOO_LONG' }}
+ */
+export function validateCredentials(username, password) {
+  const trimmedUsername = typeof username === 'string' ? username.trim() : '';
+  const trimmedPassword = typeof password === 'string' ? password.trim() : '';
+  if (trimmedUsername.length === 0 || trimmedPassword.length === 0) {
+    return { valid: false, reason: 'REQUIRED' };
+  }
+  if (
+    trimmedUsername.length > MAX_USERNAME_LENGTH ||
+    trimmedPassword.length > MAX_PASSWORD_LENGTH
+  ) {
+    return { valid: false, reason: 'TOO_LONG' };
+  }
+  return { valid: true };
+}
+
+/**
+ * Signs in with Cognito.
+ *
+ * LoginForm validates before calling this. Input that still fails validation
+ * is rejected as INVALID_CREDENTIALS without calling Cognito.
+ *
+ * @returns {Promise<{ username: string, accessToken: string, expiresAt: number }>}
+ *   Rejects with `{ kind: 'INVALID_CREDENTIALS' | 'TIMEOUT_OR_UNREACHABLE' }`.
+ */
+export async function login(username, password) {
+  if (!validateCredentials(username, password).valid) {
+    throw { kind: 'INVALID_CREDENTIALS' };
+  }
+  const trimmedUsername = username.trim();
+  const cognitoUser = createCognitoUser(trimmedUsername);
+  const authenticationDetails = new AuthenticationDetails({
+    Username: trimmedUsername,
+    Password: password.trim(),
+  });
+  return withCognitoTimeout(
+    new Promise((resolve, reject) => {
+      cognitoUser.authenticateUser(authenticationDetails, {
+        onSuccess: (session) => resolve(toAppSession(trimmedUsername, session)),
+        onFailure: (err) => {
+          const code = err && err.code;
+          if (code === 'NotAuthorizedException' || code === 'UserNotFoundException') {
+            reject({ kind: 'INVALID_CREDENTIALS' });
+          } else {
+            reject({ kind: 'TIMEOUT_OR_UNREACHABLE' });
+          }
+        },
+      });
+    })
+  );
+}
+
+/**
+ * Returns the session Cognito has stored for this tab, or null. Cognito
+ * refreshes an expired ID token with its stored refresh token. A session that
+ * cannot be refreshed is signed out. Storage or configuration errors also
+ * resolve to null, so startup never waits on authentication.
  *
  * @returns {Promise<{ username: string, accessToken: string, expiresAt: number } | null>}
  */
@@ -229,11 +152,9 @@ export function restoreSession() {
   } catch {
     return Promise.resolve(null);
   }
-
   if (!cognitoUser) {
     return Promise.resolve(null);
   }
-
   return new Promise((resolve) => {
     try {
       cognitoUser.getSession((error, session) => {
@@ -242,16 +163,11 @@ export function restoreSession() {
           resolve(null);
           return;
         }
-
-        const idToken = session.getIdToken();
-        resolve({
-          username:
-            typeof cognitoUser.getUsername === 'function'
-              ? cognitoUser.getUsername()
-              : cognitoUser.username,
-          accessToken: idToken.getJwtToken(),
-          expiresAt: idToken.getExpiration() * 1000,
-        });
+        const username =
+          typeof cognitoUser.getUsername === 'function'
+            ? cognitoUser.getUsername()
+            : cognitoUser.username;
+        resolve(toAppSession(username, session));
       });
     } catch {
       resolve(null);
@@ -260,9 +176,33 @@ export function restoreSession() {
 }
 
 /**
- * Clears Cognito's persisted current user and tokens. This is deliberately
- * best-effort because the app must still complete its local logout if the
- * SDK storage is unavailable or has already been cleared.
+ * Returns the token to send with an API request for `session`.
+ *
+ * ID tokens expire (after 1 hour with Cognito's default settings). A token
+ * that has expired or is about to is replaced with a refreshed one from
+ * Cognito. Rejects with `{ kind: 'AUTH_ERROR' }` when the session can no
+ * longer be refreshed.
+ *
+ * @param {{ accessToken: string, expiresAt?: number }} session
+ * @returns {Promise<string>}
+ */
+export async function getAuthorizationToken(session) {
+  if (
+    typeof session.expiresAt !== 'number' ||
+    session.expiresAt - Date.now() > TOKEN_REFRESH_MARGIN_MS
+  ) {
+    return session.accessToken;
+  }
+  const refreshedSession = await restoreSession();
+  if (!refreshedSession) {
+    throw { kind: 'AUTH_ERROR' };
+  }
+  return refreshedSession.accessToken;
+}
+
+/**
+ * Removes Cognito's stored user and tokens. Failures are ignored so the app's
+ * own logout always completes.
  */
 export function signOutCurrentUser() {
   try {
@@ -271,34 +211,15 @@ export function signOutCurrentUser() {
       cognitoUser.signOut();
     }
   } catch {
-    // Local shared-state logout still proceeds when Cognito cleanup fails.
+    // Nothing more can be done when Cognito's storage is unavailable.
   }
 }
 
 /**
- * Pure validation function for the Sign_Up_Page fields (Requirement 12.3,
- * 12.4). Does not call Cognito or any other service, and does not validate
- * `location` -- it is optional and this app applies no required/format
- * validation to it beyond what `signUp()` itself does defensively (see
- * below).
+ * Checks sign-up fields without calling Cognito. All values are trimmed first,
+ * and the first failing check is reported, in this order: REQUIRED, TOO_LONG,
+ * INVALID_EMAIL, PASSWORD_MISMATCH. The optional location is not checked.
  *
- * Trims `username`, `email`, `password`, and `confirmPassword` before
- * checking emptiness. Checks are applied in this order, returning on the
- * first that fails:
- *   1. 'REQUIRED' - any of the four trims to empty.
- *   2. 'TOO_LONG' - username/email/password exceeds its max length
- *      (MAX_USERNAME_LENGTH / MAX_EMAIL_LENGTH / MAX_PASSWORD_LENGTH).
- *      `confirmPassword` is checked against MAX_PASSWORD_LENGTH too, since
- *      it is expected to equal `password` when correct.
- *   3. 'INVALID_EMAIL' - `email` doesn't look like an email address.
- *   4. 'PASSWORD_MISMATCH' - `password` !== `confirmPassword` (compared
- *      after trimming, consistent with how both are otherwise handled).
- * Otherwise accepts.
- *
- * @param {string} username
- * @param {string} email
- * @param {string} password
- * @param {string} confirmPassword
  * @returns {{ valid: true } | { valid: false, reason: 'REQUIRED' | 'TOO_LONG' | 'INVALID_EMAIL' | 'PASSWORD_MISMATCH' }}
  */
 export function validateSignUpFields(username, email, password, confirmPassword) {
@@ -307,7 +228,6 @@ export function validateSignUpFields(username, email, password, confirmPassword)
   const trimmedPassword = typeof password === 'string' ? password.trim() : '';
   const trimmedConfirmPassword =
     typeof confirmPassword === 'string' ? confirmPassword.trim() : '';
-
   if (
     trimmedUsername.length === 0 ||
     trimmedEmail.length === 0 ||
@@ -316,7 +236,6 @@ export function validateSignUpFields(username, email, password, confirmPassword)
   ) {
     return { valid: false, reason: 'REQUIRED' };
   }
-
   if (
     trimmedUsername.length > MAX_USERNAME_LENGTH ||
     trimmedEmail.length > MAX_EMAIL_LENGTH ||
@@ -325,83 +244,39 @@ export function validateSignUpFields(username, email, password, confirmPassword)
   ) {
     return { valid: false, reason: 'TOO_LONG' };
   }
-
   if (!SIMPLE_EMAIL_PATTERN.test(trimmedEmail)) {
     return { valid: false, reason: 'INVALID_EMAIL' };
   }
-
   if (trimmedPassword !== trimmedConfirmPassword) {
     return { valid: false, reason: 'PASSWORD_MISMATCH' };
   }
-
   return { valid: true };
 }
 
 /**
- * Attempts to create a new account in the configured Cognito user pool
- * (Requirement 12.5).
+ * Creates a Cognito account. The location is sent as `custom:location` only
+ * when it is not blank. SignUpForm validates before calling this; input that
+ * still fails validation is rejected as INVALID_PASSWORD.
  *
- * Builds the Cognito attribute list with `email` always included, and
- * `custom:location` included only when `location` is a non-empty string
- * after trimming (Requirement 12.3 - location is optional).
- *
- * Resolves with `{ username }` on success (the trimmed username that was
- * registered) -- the app has no further use for the `CognitoUser`/
- * `userSub`/`codeDeliveryDetails` values Cognito's callback provides.
- *
- * Rejects with one of (never leaking raw Cognito errors, matching the
- * `login()`/Requirement 8.5 convention):
- *   { kind: 'USERNAME_EXISTS' }        - Cognito UsernameExistsException
- *   { kind: 'INVALID_PASSWORD' }       - Cognito InvalidPasswordException
- *   { kind: 'TIMEOUT_OR_UNREACHABLE' } - anything else, or no response
- *                                         within SIGN_UP_TIMEOUT_MS
- *
- * @param {string} username
- * @param {string} email
- * @param {string} password
- * @param {string} [location]
- * @returns {Promise<{ username: string }>}
+ * @returns {Promise<{ username: string }>} Rejects with
+ *   `{ kind: 'USERNAME_EXISTS' | 'INVALID_PASSWORD' | 'TIMEOUT_OR_UNREACHABLE' }`.
  */
 export async function signUp(username, email, password, location) {
-  // Defensive validation (see login()'s analogous comment): SignUpForm
-  // already blocks submission via validateSignUpFields before this is ever
-  // called (mirroring how LoginForm blocks on validateCredentials), so this
-  // only guards against direct/misuse calls. Requirement 12 defines
-  // USERNAME_EXISTS/INVALID_PASSWORD/TIMEOUT_OR_UNREACHABLE as signUp()'s
-  // rejection kinds; INVALID_PASSWORD is the closest fit for "the submitted
-  // fields are not acceptable," keeping this function's contract limited to
-  // those three kinds.
-  const validation = validateSignUpFields(username, email, password, password);
-  if (!validation.valid) {
+  if (!validateSignUpFields(username, email, password, password).valid) {
     throw { kind: 'INVALID_PASSWORD' };
   }
-
   const trimmedUsername = username.trim();
-  const trimmedEmail = email.trim();
-  const trimmedPassword = password.trim();
   const trimmedLocation = typeof location === 'string' ? location.trim() : '';
-
-  const attributeList = [
-    new CognitoUserAttribute({ Name: 'email', Value: trimmedEmail }),
-  ];
+  const attributeList = [new CognitoUserAttribute({ Name: 'email', Value: email.trim() })];
   if (trimmedLocation.length > 0) {
     attributeList.push(
       new CognitoUserAttribute({ Name: 'custom:location', Value: trimmedLocation })
     );
   }
-
-  const signUpPromise = new Promise((resolve, reject) => {
-    getUserPool().signUp(
-      trimmedUsername,
-      trimmedPassword,
-      attributeList,
-      null,
-      (err) => {
+  return withCognitoTimeout(
+    new Promise((resolve, reject) => {
+      getUserPool().signUp(trimmedUsername, password.trim(), attributeList, null, (err) => {
         if (err) {
-          // Requirement 8.5-style convention: never surface raw Cognito
-          // errors. Known, actionable codes get their own kind; anything
-          // else (network failure, service outage, unexpected shape) is
-          // treated as unreachable.
           const code = err && err.code;
           if (code === 'UsernameExistsException') {
             reject({ kind: 'USERNAME_EXISTS' });
@@ -413,76 +288,37 @@ export async function signUp(username, email, password, location) {
           return;
         }
         resolve({ username: trimmedUsername });
-      }
-    );
-  });
-
-  let timeoutId;
-  const timeoutPromise = new Promise((_, reject) => {
-    timeoutId = setTimeout(() => {
-      reject({ kind: 'TIMEOUT_OR_UNREACHABLE' });
-    }, SIGN_UP_TIMEOUT_MS);
-  });
-
-  try {
-    return await Promise.race([signUpPromise, timeoutPromise]);
-  } finally {
-    clearTimeout(timeoutId);
-  }
+      });
+    })
+  );
 }
 
 /**
- * Confirms a newly created Cognito account using the confirmation code sent
- * to the user's email (Requirement 12.6).
+ * Confirms a new account with the code Cognito emailed to the user.
  *
- * Resolves with `true` on success. Rejects with one of:
- *   { kind: 'INVALID_CODE' }           - Cognito CodeMismatchException /
- *                                         ExpiredCodeException
- *   { kind: 'TIMEOUT_OR_UNREACHABLE' } - anything else, or no response
- *                                         within CONFIRM_SIGN_UP_TIMEOUT_MS
- *
- * @param {string} username
- * @param {string} confirmationCode
- * @returns {Promise<true>}
+ * @returns {Promise<true>} Rejects with
+ *   `{ kind: 'INVALID_CODE' | 'TIMEOUT_OR_UNREACHABLE' }`.
  */
 export async function confirmSignUp(username, confirmationCode) {
   const trimmedUsername = typeof username === 'string' ? username.trim() : '';
   const trimmedCode = typeof confirmationCode === 'string' ? confirmationCode.trim() : '';
-
-  const userPool = getUserPool();
-  const cognitoUser = new CognitoUser({
-    Username: trimmedUsername,
-    Pool: userPool,
-    Storage: userPool.storage,
-  });
-
-  const confirmPromise = new Promise((resolve, reject) => {
-    cognitoUser.confirmRegistration(trimmedCode, true, (err) => {
-      if (err) {
-        const code = err && err.code;
-        if (code === 'CodeMismatchException' || code === 'ExpiredCodeException') {
-          reject({ kind: 'INVALID_CODE' });
-        } else {
-          reject({ kind: 'TIMEOUT_OR_UNREACHABLE' });
+  const cognitoUser = createCognitoUser(trimmedUsername);
+  return withCognitoTimeout(
+    new Promise((resolve, reject) => {
+      cognitoUser.confirmRegistration(trimmedCode, true, (err) => {
+        if (err) {
+          const code = err && err.code;
+          if (code === 'CodeMismatchException' || code === 'ExpiredCodeException') {
+            reject({ kind: 'INVALID_CODE' });
+          } else {
+            reject({ kind: 'TIMEOUT_OR_UNREACHABLE' });
+          }
+          return;
         }
-        return;
-      }
-      resolve(true);
-    });
-  });
-
-  let timeoutId;
-  const timeoutPromise = new Promise((_, reject) => {
-    timeoutId = setTimeout(() => {
-      reject({ kind: 'TIMEOUT_OR_UNREACHABLE' });
-    }, CONFIRM_SIGN_UP_TIMEOUT_MS);
-  });
-
-  try {
-    return await Promise.race([confirmPromise, timeoutPromise]);
-  } finally {
-    clearTimeout(timeoutId);
-  }
+        resolve(true);
+      });
+    })
+  );
 }
 
 export {

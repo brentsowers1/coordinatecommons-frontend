@@ -1,26 +1,13 @@
-// Unit tests for Login_Page behavior (task 18.3).
+// LoginPage: the form while a login is in flight, its error messages, the
+// sign-up link and success message, and recording the login in the user's
+// attributes.
 //
-// Covers:
-//   - loading/disabled-state UI while an authentication attempt is in
-//     flight (Requirement 1.10)
-//   - the invalid-credentials error message, and that useSession is left
-//     untouched on that path (Requirement 1.8)
-//   - the timeout/unreachable error message (Requirement 1.9)
-//   - basic rendering sanity: the username/password fields and submit
-//     control are present and accessible by label/role (Requirements 1.1,
-//     1.2 -- the broader "Map_View is default"/"login control visible"
-//     behavior belongs to AuthGate and is covered by AuthGate.test.js)
+// `authenticationService.login` is mocked so no Cognito call happens;
+// `validateCredentials` stays real so LoginForm lets well-formed input
+// through to `onSubmit`.
 //
-// `authenticationService.login` is mocked so no real Cognito call happens;
-// `validateCredentials` is left as the real implementation (via
-// `jest.requireActual`) so LoginForm's client-side validation still lets a
-// well-formed username/password through to `onSubmit`.
-//
-// Shared-state note: `useSession`/`useVisitedPlaceIdsByCategory` (from
-// `make-shared-state-hook`) hold their value at module scope, so it
-// persists across tests within this file (Jest isolates modules per test
-// *file*, not per test). A `beforeEach` resets both back to their initial
-// values via a small harness component before every test.
+// `useSession` and `useVisitedPlaceIdsByCategory` keep their values at module
+// scope, so `beforeEach` resets them.
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';

@@ -1,65 +1,41 @@
-export const PLACE_CATEGORIES = ['us-state', 'us-county', 'canada-state', 'country'];
-
-const PLACE_CATEGORY_PATHS = new Map(
-  PLACE_CATEGORIES.map((placeCategory) => [placeCategory, `/places/my/${placeCategory}`])
-);
-
-// The map's canonical category URLs. Canadian provinces remain directly
-// addressable, but are intentionally omitted from the top navigation.
-export const PLACE_CATEGORY_MAP_ROUTES = [
-  { placeCategory: 'us-county', label: 'Counties', pathname: '/counties', showInNavigation: true },
-  { placeCategory: 'us-state', label: 'States', pathname: '/states', showInNavigation: true },
-  { placeCategory: 'country', label: 'Countries', pathname: '/countries', showInNavigation: true },
-  {
-    placeCategory: 'canada-state',
-    label: 'Canadian Provinces',
-    pathname: '/canadian-provinces',
-    showInNavigation: false,
-  },
-];
-
-const MAP_CATEGORY_PATHS = new Map(
-  PLACE_CATEGORY_MAP_ROUTES.map(({ placeCategory, pathname }) => [placeCategory, pathname])
-);
+// Converts between URLs and the app's routes, which are plain objects such as
+// `{ page: 'map', placeCategory: 'us-state' }`.
+import {
+  PLACE_CATEGORY_DEFINITIONS,
+  getPlaceCategory,
+  isPlaceCategory,
+} from '../data/placeCategories';
 
 const PUBLIC_PLACES_PATH_PREFIX = '/places/';
+
+function editorPathFor(placeCategory) {
+  return `/places/my/${placeCategory}`;
+}
 
 function normalizePath(pathname) {
   if (!pathname || pathname === '/') {
     return '/';
   }
-
   const withLeadingSlash = pathname.startsWith('/') ? pathname : `/${pathname}`;
   return withLeadingSlash.replace(/\/+$/, '') || '/';
 }
 
-export function isPlaceCategory(value) {
-  return PLACE_CATEGORIES.includes(value);
-}
-
 export function parsePath(pathname) {
   const normalizedPath = normalizePath(pathname);
-
-  for (const { placeCategory, pathname: categoryPath } of PLACE_CATEGORY_MAP_ROUTES) {
-    if (normalizedPath === categoryPath) {
+  for (const { placeCategory, mapPath } of PLACE_CATEGORY_DEFINITIONS) {
+    if (normalizedPath === mapPath) {
       return { page: 'map', placeCategory, pathname: normalizedPath };
     }
-  }
-
-  if (normalizedPath === '/mypage') {
-    return { page: 'mypage', pathname: normalizedPath };
-  }
-
-  for (const [placeCategory, categoryPath] of PLACE_CATEGORY_PATHS) {
-    if (normalizedPath === categoryPath) {
+    if (normalizedPath === editorPathFor(placeCategory)) {
       return { page: 'editor', placeCategory, pathname: normalizedPath };
     }
   }
-
+  if (normalizedPath === '/mypage') {
+    return { page: 'mypage', pathname: normalizedPath };
+  }
   if (normalizedPath.startsWith(PUBLIC_PLACES_PATH_PREFIX)) {
     const pathParts = normalizedPath.slice(PUBLIC_PLACES_PATH_PREFIX.length).split('/');
     const [encodedUsername, placeCategory] = pathParts;
-
     if (pathParts.length === 2 && encodedUsername && isPlaceCategory(placeCategory)) {
       try {
         const username = decodeURIComponent(encodedUsername);
@@ -71,31 +47,25 @@ export function parsePath(pathname) {
       }
     }
   }
-
   if (normalizedPath === '/login') {
     return { page: 'login', pathname: normalizedPath };
   }
-
   if (normalizedPath === '/signup') {
     return { page: 'signup', pathname: normalizedPath };
   }
-
   return { page: 'map', pathname: '/' };
 }
 
 export function pathForRoute(route) {
   if (route.page === 'map' && isPlaceCategory(route.placeCategory)) {
-    return MAP_CATEGORY_PATHS.get(route.placeCategory) || '/';
+    return getPlaceCategory(route.placeCategory).mapPath;
   }
-
   if (route.page === 'mypage') {
     return '/mypage';
   }
-
   if (route.page === 'editor' && isPlaceCategory(route.placeCategory)) {
-    return PLACE_CATEGORY_PATHS.get(route.placeCategory);
+    return editorPathFor(route.placeCategory);
   }
-
   if (
     route.page === 'shared' &&
     typeof route.username === 'string' &&
@@ -105,14 +75,11 @@ export function pathForRoute(route) {
   ) {
     return `${PUBLIC_PLACES_PATH_PREFIX}${encodeURIComponent(route.username)}/${route.placeCategory}`;
   }
-
   if (route.page === 'login') {
     return '/login';
   }
-
   if (route.page === 'signup') {
     return '/signup';
   }
-
   return '/';
 }

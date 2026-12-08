@@ -1,15 +1,13 @@
 // Integration test: rapid category switching with out-of-order resolution of
-// the boundary-data fetch (Requirement 14.7), driven through the real AuthGate
-// tree. Switching is done the way a user would: a popstate to the direct
+// the boundary-data fetch, driven through the real AuthGate tree. Switching is done the way a user would: a popstate to the direct
 // /canadian-provinces URL (that category has no nav link), then a click on the
 // Countries nav link before the Canadian provinces fetch has resolved.
 //
 // Only the canada-state and country boundary fetches are deferred. Resolving
 // canada-state's late must be discarded (no "Ontario" on the page), and
 // country's own load must still complete and render ("Canada"). The hook- and
-// component-level mechanism is covered by MapView.test.js (Property 27) and
-// placeBoundaries.test.js (Property 30); this test only checks the fully wired
-// app. The /visit responses are empty because visited-place loading is outside
+// component-level mechanism is covered by MapView.test.js and
+// placeBoundaries.test.js; this test only checks the fully wired app. The /visit responses are empty because visited-place loading is outside
 // this scenario.
 
 import React from 'react';
@@ -24,7 +22,7 @@ import {
   useSelectedPlaceCategory,
   useToastError,
 } from '../state/sharedState';
-import { emptyVisitedPlaceIds } from '../state/guestVisitedPlacesStorage';
+import { emptyPlaceIdsByCategory } from '../data/placeCategories';
 
 // One small, distinct fixture per category, so each category's own region
 // name(s) are unambiguous on the page.
@@ -103,8 +101,8 @@ function resetSharedState() {
     const [, setToastError] = useToastError();
     React.useEffect(() => {
       setSession(null);
-      setVisitedPlaceIdsByCategory(emptyVisitedPlaceIds());
-      setPendingPlaceIds(emptyVisitedPlaceIds());
+      setVisitedPlaceIdsByCategory(emptyPlaceIdsByCategory());
+      setPendingPlaceIds(emptyPlaceIdsByCategory());
       setSelectedPlaceCategory('us-state');
       setToastError(null);
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,19 +133,12 @@ function setUpFakeGoogleMaps() {
     this.options = options;
     this.addListener = jest.fn(() => ({ remove: jest.fn() }));
   });
-  const polygonConstructor = jest.fn().mockImplementation(function Polygon(options) {
-    this.options = options;
-    this.setMap = jest.fn();
-    this.setOptions = jest.fn();
-  });
   window.google = {
     maps: {
       Map: mapConstructor,
-      Polygon: polygonConstructor,
       importLibrary: jest.fn().mockResolvedValue({}),
     },
   };
-  return { mapConstructor, polygonConstructor };
 }
 
 function getMapScriptTag() {
