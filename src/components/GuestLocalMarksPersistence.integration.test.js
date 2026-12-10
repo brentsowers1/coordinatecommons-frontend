@@ -16,10 +16,10 @@ jest.mock('../services/visitRecordApiClient', () => ({
 
 const FEATURE_COLLECTION = {
   type: 'FeatureCollection',
-  features: ['CA', 'NV'].map((placeId) => ({
+  features: ['06', '32'].map((placeId) => ({
     type: 'Feature',
     geometry: null,
-    properties: { placeId, name: placeId },
+    properties: { placeId },
   })),
 };
 
@@ -120,21 +120,21 @@ describe('guest marks across a page reload (integration)', () => {
   it('shows the places a guest marked before the reload as visited on the new map', () => {
     const firstMap = makeFakeMap();
     const firstPage = loadPageWithGuestMap(firstMap);
-    firstPage.click('CA');
-    expect(firstMap.fillColorOf('CA')).toBe(VISITED_FILL_COLOR);
+    firstPage.click('06');
+    expect(firstMap.fillColorOf('06')).toBe(VISITED_FILL_COLOR);
     firstPage.unload();
 
     const secondMap = makeFakeMap();
     const secondPage = loadPageWithGuestMap(secondMap);
 
-    expect(secondMap.fillColorOf('CA')).toBe(VISITED_FILL_COLOR);
-    expect(secondMap.fillColorOf('NV')).toBe(NOT_VISITED_FILL_COLOR);
+    expect(secondMap.fillColorOf('06')).toBe(VISITED_FILL_COLOR);
+    expect(secondMap.fillColorOf('32')).toBe(NOT_VISITED_FILL_COLOR);
 
     // A click after the reload adds to the stored marks instead of replacing them.
-    secondPage.click('NV');
+    secondPage.click('32');
     expect(
       JSON.parse(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY))['us-state']
-    ).toEqual({ CA: true, NV: true });
+    ).toEqual({ '06': true, '32': true });
     secondPage.unload();
   });
 });

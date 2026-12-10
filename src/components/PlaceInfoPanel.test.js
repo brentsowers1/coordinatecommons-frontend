@@ -10,8 +10,8 @@ import {
 } from '../state/sharedState';
 
 const PLACES = [
-  { placeId: 'CA', name: 'California' },
-  { placeId: 'NV', name: 'Nevada' },
+  { placeId: '06', name: 'California' },
+  { placeId: '32', name: 'Nevada' },
 ];
 
 // The shared stores the panel reads. They live at module scope, so every test
@@ -43,7 +43,7 @@ afterEach(() => {
 
 // The panel clears the info panel place when it mounts, so the place is
 // targeted after rendering, as the map overlay does on hover.
-function renderPanel(props, infoPanelPlaceId = 'CA') {
+function renderPanel(props, infoPanelPlaceId = '06') {
   const view = render(<PlaceInfoPanel places={PLACES} {...props} />);
   act(() => stores.current.setInfoPanelPlaceId(infoPanelPlaceId));
   return view;
@@ -66,7 +66,7 @@ describe('PlaceInfoPanel', () => {
       'California \u2014 Not visited'
     );
 
-    rerender(<PlaceInfoPanel places={PLACES} visitedPlaceIds={{ CA: true }} />);
+    rerender(<PlaceInfoPanel places={PLACES} visitedPlaceIds={{ '06': true }} />);
 
     expect(screen.getByTestId('state-info-panel-content')).toHaveTextContent(
       'California \u2014 Visited'
@@ -77,7 +77,7 @@ describe('PlaceInfoPanel', () => {
     renderPanel({});
     expect(screen.getByTestId('state-info-panel-content')).toBeInTheDocument();
 
-    act(() => stores.current.setSelectedPlaceCategory('canada-state'));
+    act(() => stores.current.setSelectedPlaceCategory('country'));
 
     expect(screen.getByTestId('state-info-panel-placeholder')).toBeInTheDocument();
   });
@@ -89,7 +89,7 @@ describe('PlaceInfoPanel - "Saving…" indicator', () => {
   }
 
   it('shows while the targeted place has a save in flight', () => {
-    setPending({ 'us-state': { CA: true } });
+    setPending({ 'us-state': { '06': true } });
 
     renderPanel({});
 
@@ -97,12 +97,12 @@ describe('PlaceInfoPanel - "Saving…" indicator', () => {
   });
 
   it('does not show for another place, another category or a read-only view', () => {
-    setPending({ 'us-state': { NV: true }, 'canada-state': { CA: true } });
+    setPending({ 'us-state': { '32': true }, 'country': { '06': true } });
     const { unmount } = renderPanel({});
     expect(screen.queryByTestId('state-info-panel-saving')).not.toBeInTheDocument();
     unmount();
 
-    setPending({ 'us-state': { CA: true } });
+    setPending({ 'us-state': { '06': true } });
     renderPanel({ readOnly: true });
     expect(screen.queryByTestId('state-info-panel-saving')).not.toBeInTheDocument();
   });
@@ -116,7 +116,7 @@ describe('PlaceInfoPanel - "Saved locally" notice', () => {
   it('shows for the place just saved and disappears after 3 seconds', () => {
     jest.useFakeTimers();
     renderPanel({});
-    setNotice('CA');
+    setNotice('06');
 
     expect(screen.getByTestId('state-info-panel-saved-locally')).toHaveTextContent(
       /^Saved locally$/
@@ -134,17 +134,17 @@ describe('PlaceInfoPanel - "Saved locally" notice', () => {
   });
 
   it('does not show for another place, another category or a read-only view', () => {
-    const { unmount } = renderPanel({}, 'NV');
-    setNotice('CA');
+    const { unmount } = renderPanel({}, '32');
+    setNotice('06');
     expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
 
-    setNotice('CA', 'country');
-    act(() => stores.current.setInfoPanelPlaceId('CA'));
+    setNotice('06', 'country');
+    act(() => stores.current.setInfoPanelPlaceId('06'));
     expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
     unmount();
 
     renderPanel({ readOnly: true });
-    setNotice('CA');
+    setNotice('06');
     expect(screen.queryByTestId('state-info-panel-saved-locally')).not.toBeInTheDocument();
   });
 });

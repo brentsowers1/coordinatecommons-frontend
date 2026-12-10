@@ -16,8 +16,8 @@
 // integration works" gap this suite exists to close.
 //
 // At each mark/unmark/reload point three independent things are checked:
-// the info panel's text, the real rendered color of the `google.maps.Polygon`
-// at that point (via `getPolygonFillColorAtPoint`), and that the state shows
+// the info panel's text, the real rendered fill color at that point (via
+// `getPolygonFillColorAtPoint`), and that the state shows
 // up in the correct column of the `PlaceVisitStatusLists` below the map
 // (`expectVisitedStatesListsShow`). Each catches a failure the others miss.
 //
@@ -45,13 +45,13 @@ const {
   assertSharedLinkLookupWorks,
   navigateWithinApp,
 } = require('./mapHelpers');
+const { trackBoundaryResponses, waitForBoundaries } = require('./boundaryMapHelpers');
 
 // Texas's centroid reliably falls inside its own polygon (it is large and
 // boxy), unlike states with panhandles, borders or coastline near their
-// centroid. Verified against the project's GeoJSON with the app's own
-// point-in-polygon algorithm.
+// centroid. Its place ID is its state FIPS code.
 const TARGET_STATE_NAME = 'Texas';
-const TARGET_STATE_ID = 'TX';
+const TARGET_STATE_ID = '48';
 const TARGET_STATE_LAT_LNG = { lat: 31.0, lng: -99.0 };
 
 // Three login+map-ready cycles plus two reloads, each with real network
@@ -113,6 +113,7 @@ test.describe('toggling a visited state persists through the real Visit_Record_A
   });
 
   test('mark, reload+verify, unmark, reload+verify', async ({ page, request }) => {
+    const tracker = trackBoundaryResponses(page);
     // The final signed-out share step needs the account's public lookup row.
     // Check now, but still run everything else, then fail at the end.
     let sharedLinkProblem = null;
@@ -127,6 +128,7 @@ test.describe('toggling a visited state persists through the real Visit_Record_A
     await expect(page).toHaveTitle('Coordinate Commons');
 
     await logIn(page, username, password);
+    await waitForBoundaries(page, tracker, 'us-state');
 
     const target = await getTargetStatePagePosition(page);
 
@@ -157,6 +159,7 @@ test.describe('toggling a visited state persists through the real Visit_Record_A
     await openMyPage(page);
     const baselineUsStateCount = await readMyPageVisitedCount(page, 'us-state');
     await openHome(page);
+    await waitForBoundaries(page, tracker, 'us-state');
 
     // --- Step 1: mark the state as visited ----------------------------
     await page.mouse.click(target.x, target.y);
@@ -177,6 +180,7 @@ test.describe('toggling a visited state persists through the real Visit_Record_A
     await page.goto('/');
     await waitForMapReady(page);
     await logIn(page, username, password, { reusePersistedSession: true });
+    await waitForBoundaries(page, tracker, 'us-state');
 
     const targetAfterReload1 = await getTargetStatePagePosition(page);
     // Hover only; a click would toggle the state and invalidate the proof.
@@ -192,6 +196,7 @@ test.describe('toggling a visited state persists through the real Visit_Record_A
     await openMyPage(page);
     expect(await readMyPageVisitedCount(page, 'us-state')).toBe(baselineUsStateCount + 1);
     await openHome(page);
+    await waitForBoundaries(page, tracker, 'us-state');
 
     // --- Step 3: unmark the state --------------------------------------
     const targetAfterMyPage = await getTargetStatePagePosition(page);
@@ -207,6 +212,7 @@ test.describe('toggling a visited state persists through the real Visit_Record_A
     await page.goto('/');
     await waitForMapReady(page);
     await logIn(page, username, password, { reusePersistedSession: true });
+    await waitForBoundaries(page, tracker, 'us-state');
 
     const targetAfterReload2 = await getTargetStatePagePosition(page);
     await page.mouse.move(targetAfterReload2.x, targetAfterReload2.y);
@@ -261,6 +267,7 @@ test.describe('toggling a visited state persists through the real Visit_Record_A
 
     await expect(page.getByTestId('public-places-page')).toBeVisible();
     await expect(page.getByTestId('public-places-login-link')).toBeVisible();
+    await waitForBoundaries(page, tracker, 'us-state');
     await expect(page.locator('[data-testid^="visited-state-item-"]')).toHaveCount(
       baselineUsStateCount
     );

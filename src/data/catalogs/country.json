@@ -1,0 +1,987 @@
+{
+  "placeCategory": "country",
+  "release": "2026-r1",
+  "minimumZoom": 0,
+  "places": [
+    {
+      "placeId": "ABW",
+      "name": "Aruba"
+    },
+    {
+      "placeId": "AFG",
+      "name": "Afghanistan"
+    },
+    {
+      "placeId": "AGO",
+      "name": "Angola"
+    },
+    {
+      "placeId": "AIA",
+      "name": "Anguilla"
+    },
+    {
+      "placeId": "ALB",
+      "name": "Albania"
+    },
+    {
+      "placeId": "ALD",
+      "name": "Aland"
+    },
+    {
+      "placeId": "AND",
+      "name": "Andorra"
+    },
+    {
+      "placeId": "ARE",
+      "name": "United Arab Emirates"
+    },
+    {
+      "placeId": "ARG",
+      "name": "Argentina"
+    },
+    {
+      "placeId": "ARM",
+      "name": "Armenia"
+    },
+    {
+      "placeId": "ASM",
+      "name": "American Samoa"
+    },
+    {
+      "placeId": "ATA",
+      "name": "Antarctica"
+    },
+    {
+      "placeId": "ATC",
+      "name": "Ashmore and Cartier Islands"
+    },
+    {
+      "placeId": "ATF",
+      "name": "French Southern and Antarctic Lands"
+    },
+    {
+      "placeId": "ATG",
+      "name": "Antigua and Barbuda"
+    },
+    {
+      "placeId": "AUS",
+      "name": "Australia"
+    },
+    {
+      "placeId": "AUT",
+      "name": "Austria"
+    },
+    {
+      "placeId": "AZE",
+      "name": "Azerbaijan"
+    },
+    {
+      "placeId": "BDI",
+      "name": "Burundi"
+    },
+    {
+      "placeId": "BEL",
+      "name": "Belgium"
+    },
+    {
+      "placeId": "BEN",
+      "name": "Benin"
+    },
+    {
+      "placeId": "BFA",
+      "name": "Burkina Faso"
+    },
+    {
+      "placeId": "BGD",
+      "name": "Bangladesh"
+    },
+    {
+      "placeId": "BGR",
+      "name": "Bulgaria"
+    },
+    {
+      "placeId": "BHR",
+      "name": "Bahrain"
+    },
+    {
+      "placeId": "BHS",
+      "name": "The Bahamas"
+    },
+    {
+      "placeId": "BIH",
+      "name": "Bosnia and Herzegovina"
+    },
+    {
+      "placeId": "BLM",
+      "name": "Saint Barthelemy"
+    },
+    {
+      "placeId": "BLR",
+      "name": "Belarus"
+    },
+    {
+      "placeId": "BLZ",
+      "name": "Belize"
+    },
+    {
+      "placeId": "BMU",
+      "name": "Bermuda"
+    },
+    {
+      "placeId": "BOL",
+      "name": "Bolivia"
+    },
+    {
+      "placeId": "BRA",
+      "name": "Brazil"
+    },
+    {
+      "placeId": "BRB",
+      "name": "Barbados"
+    },
+    {
+      "placeId": "BRN",
+      "name": "Brunei"
+    },
+    {
+      "placeId": "BTN",
+      "name": "Bhutan"
+    },
+    {
+      "placeId": "BWA",
+      "name": "Botswana"
+    },
+    {
+      "placeId": "CAF",
+      "name": "Central African Republic"
+    },
+    {
+      "placeId": "CAN",
+      "name": "Canada"
+    },
+    {
+      "placeId": "CHE",
+      "name": "Switzerland"
+    },
+    {
+      "placeId": "CHL",
+      "name": "Chile"
+    },
+    {
+      "placeId": "CHN",
+      "name": "China"
+    },
+    {
+      "placeId": "CIV",
+      "name": "Ivory Coast"
+    },
+    {
+      "placeId": "CLP",
+      "name": "Clipperton Island"
+    },
+    {
+      "placeId": "CMR",
+      "name": "Cameroon"
+    },
+    {
+      "placeId": "COD",
+      "name": "Democratic Republic of the Congo"
+    },
+    {
+      "placeId": "COG",
+      "name": "Republic of the Congo"
+    },
+    {
+      "placeId": "COK",
+      "name": "Cook Islands"
+    },
+    {
+      "placeId": "COL",
+      "name": "Colombia"
+    },
+    {
+      "placeId": "COM",
+      "name": "Comoros"
+    },
+    {
+      "placeId": "CPV",
+      "name": "Cabo Verde"
+    },
+    {
+      "placeId": "CRI",
+      "name": "Costa Rica"
+    },
+    {
+      "placeId": "CSI",
+      "name": "Coral Sea Islands"
+    },
+    {
+      "placeId": "CUB",
+      "name": "Cuba"
+    },
+    {
+      "placeId": "CUW",
+      "name": "Curaçao"
+    },
+    {
+      "placeId": "CYM",
+      "name": "Cayman Islands"
+    },
+    {
+      "placeId": "CYN",
+      "name": "Northern Cyprus"
+    },
+    {
+      "placeId": "CYP",
+      "name": "Cyprus"
+    },
+    {
+      "placeId": "CZE",
+      "name": "Czechia"
+    },
+    {
+      "placeId": "DEU",
+      "name": "Germany"
+    },
+    {
+      "placeId": "DJI",
+      "name": "Djibouti"
+    },
+    {
+      "placeId": "DMA",
+      "name": "Dominica"
+    },
+    {
+      "placeId": "DNK",
+      "name": "Denmark"
+    },
+    {
+      "placeId": "DOM",
+      "name": "Dominican Republic"
+    },
+    {
+      "placeId": "DZA",
+      "name": "Algeria"
+    },
+    {
+      "placeId": "ECU",
+      "name": "Ecuador"
+    },
+    {
+      "placeId": "EGY",
+      "name": "Egypt"
+    },
+    {
+      "placeId": "ERI",
+      "name": "Eritrea"
+    },
+    {
+      "placeId": "ESP",
+      "name": "Spain"
+    },
+    {
+      "placeId": "EST",
+      "name": "Estonia"
+    },
+    {
+      "placeId": "ETH",
+      "name": "Ethiopia"
+    },
+    {
+      "placeId": "FIN",
+      "name": "Finland"
+    },
+    {
+      "placeId": "FJI",
+      "name": "Fiji"
+    },
+    {
+      "placeId": "FLK",
+      "name": "Falkland Islands"
+    },
+    {
+      "placeId": "FRA",
+      "name": "France"
+    },
+    {
+      "placeId": "FRO",
+      "name": "Faroe Islands"
+    },
+    {
+      "placeId": "FSM",
+      "name": "Federated States of Micronesia"
+    },
+    {
+      "placeId": "GAB",
+      "name": "Gabon"
+    },
+    {
+      "placeId": "GBR",
+      "name": "United Kingdom"
+    },
+    {
+      "placeId": "GEO",
+      "name": "Georgia"
+    },
+    {
+      "placeId": "GGY",
+      "name": "Guernsey"
+    },
+    {
+      "placeId": "GHA",
+      "name": "Ghana"
+    },
+    {
+      "placeId": "GIB",
+      "name": "Gibraltar"
+    },
+    {
+      "placeId": "GIN",
+      "name": "Guinea"
+    },
+    {
+      "placeId": "GMB",
+      "name": "Gambia"
+    },
+    {
+      "placeId": "GNB",
+      "name": "Guinea-Bissau"
+    },
+    {
+      "placeId": "GNQ",
+      "name": "Equatorial Guinea"
+    },
+    {
+      "placeId": "GRC",
+      "name": "Greece"
+    },
+    {
+      "placeId": "GRD",
+      "name": "Grenada"
+    },
+    {
+      "placeId": "GRL",
+      "name": "Greenland"
+    },
+    {
+      "placeId": "GTM",
+      "name": "Guatemala"
+    },
+    {
+      "placeId": "GUM",
+      "name": "Guam"
+    },
+    {
+      "placeId": "GUY",
+      "name": "Guyana"
+    },
+    {
+      "placeId": "HKG",
+      "name": "Hong Kong S.A.R."
+    },
+    {
+      "placeId": "HMD",
+      "name": "Heard Island and McDonald Islands"
+    },
+    {
+      "placeId": "HND",
+      "name": "Honduras"
+    },
+    {
+      "placeId": "HRV",
+      "name": "Croatia"
+    },
+    {
+      "placeId": "HTI",
+      "name": "Haiti"
+    },
+    {
+      "placeId": "HUN",
+      "name": "Hungary"
+    },
+    {
+      "placeId": "IDN",
+      "name": "Indonesia"
+    },
+    {
+      "placeId": "IMN",
+      "name": "Isle of Man"
+    },
+    {
+      "placeId": "IND",
+      "name": "India"
+    },
+    {
+      "placeId": "IOA",
+      "name": "Indian Ocean Territories"
+    },
+    {
+      "placeId": "IOT",
+      "name": "British Indian Ocean Territory"
+    },
+    {
+      "placeId": "IRL",
+      "name": "Ireland"
+    },
+    {
+      "placeId": "IRN",
+      "name": "Iran"
+    },
+    {
+      "placeId": "IRQ",
+      "name": "Iraq"
+    },
+    {
+      "placeId": "ISL",
+      "name": "Iceland"
+    },
+    {
+      "placeId": "ISR",
+      "name": "Israel"
+    },
+    {
+      "placeId": "ITA",
+      "name": "Italy"
+    },
+    {
+      "placeId": "JAM",
+      "name": "Jamaica"
+    },
+    {
+      "placeId": "JEY",
+      "name": "Jersey"
+    },
+    {
+      "placeId": "JOR",
+      "name": "Jordan"
+    },
+    {
+      "placeId": "JPN",
+      "name": "Japan"
+    },
+    {
+      "placeId": "KAZ",
+      "name": "Kazakhstan"
+    },
+    {
+      "placeId": "KEN",
+      "name": "Kenya"
+    },
+    {
+      "placeId": "KGZ",
+      "name": "Kyrgyzstan"
+    },
+    {
+      "placeId": "KHM",
+      "name": "Cambodia"
+    },
+    {
+      "placeId": "KIR",
+      "name": "Kiribati"
+    },
+    {
+      "placeId": "KNA",
+      "name": "Saint Kitts and Nevis"
+    },
+    {
+      "placeId": "KOR",
+      "name": "South Korea"
+    },
+    {
+      "placeId": "KOS",
+      "name": "Kosovo"
+    },
+    {
+      "placeId": "KWT",
+      "name": "Kuwait"
+    },
+    {
+      "placeId": "LAO",
+      "name": "Laos"
+    },
+    {
+      "placeId": "LBN",
+      "name": "Lebanon"
+    },
+    {
+      "placeId": "LBR",
+      "name": "Liberia"
+    },
+    {
+      "placeId": "LBY",
+      "name": "Libya"
+    },
+    {
+      "placeId": "LCA",
+      "name": "Saint Lucia"
+    },
+    {
+      "placeId": "LIE",
+      "name": "Liechtenstein"
+    },
+    {
+      "placeId": "LKA",
+      "name": "Sri Lanka"
+    },
+    {
+      "placeId": "LSO",
+      "name": "Lesotho"
+    },
+    {
+      "placeId": "LTU",
+      "name": "Lithuania"
+    },
+    {
+      "placeId": "LUX",
+      "name": "Luxembourg"
+    },
+    {
+      "placeId": "LVA",
+      "name": "Latvia"
+    },
+    {
+      "placeId": "MAC",
+      "name": "Macao S.A.R"
+    },
+    {
+      "placeId": "MAF",
+      "name": "Saint Martin"
+    },
+    {
+      "placeId": "MAR",
+      "name": "Morocco"
+    },
+    {
+      "placeId": "MCO",
+      "name": "Monaco"
+    },
+    {
+      "placeId": "MDA",
+      "name": "Moldova"
+    },
+    {
+      "placeId": "MDG",
+      "name": "Madagascar"
+    },
+    {
+      "placeId": "MDV",
+      "name": "Maldives"
+    },
+    {
+      "placeId": "MEX",
+      "name": "Mexico"
+    },
+    {
+      "placeId": "MHL",
+      "name": "Marshall Islands"
+    },
+    {
+      "placeId": "MKD",
+      "name": "North Macedonia"
+    },
+    {
+      "placeId": "MLI",
+      "name": "Mali"
+    },
+    {
+      "placeId": "MLT",
+      "name": "Malta"
+    },
+    {
+      "placeId": "MMR",
+      "name": "Myanmar"
+    },
+    {
+      "placeId": "MNE",
+      "name": "Montenegro"
+    },
+    {
+      "placeId": "MNG",
+      "name": "Mongolia"
+    },
+    {
+      "placeId": "MNP",
+      "name": "Northern Mariana Islands"
+    },
+    {
+      "placeId": "MOZ",
+      "name": "Mozambique"
+    },
+    {
+      "placeId": "MRT",
+      "name": "Mauritania"
+    },
+    {
+      "placeId": "MSR",
+      "name": "Montserrat"
+    },
+    {
+      "placeId": "MUS",
+      "name": "Mauritius"
+    },
+    {
+      "placeId": "MWI",
+      "name": "Malawi"
+    },
+    {
+      "placeId": "MYS",
+      "name": "Malaysia"
+    },
+    {
+      "placeId": "NAM",
+      "name": "Namibia"
+    },
+    {
+      "placeId": "NCL",
+      "name": "New Caledonia"
+    },
+    {
+      "placeId": "NER",
+      "name": "Niger"
+    },
+    {
+      "placeId": "NFK",
+      "name": "Norfolk Island"
+    },
+    {
+      "placeId": "NGA",
+      "name": "Nigeria"
+    },
+    {
+      "placeId": "NIC",
+      "name": "Nicaragua"
+    },
+    {
+      "placeId": "NIU",
+      "name": "Niue"
+    },
+    {
+      "placeId": "NLD",
+      "name": "Netherlands"
+    },
+    {
+      "placeId": "NOR",
+      "name": "Norway"
+    },
+    {
+      "placeId": "NPL",
+      "name": "Nepal"
+    },
+    {
+      "placeId": "NRU",
+      "name": "Nauru"
+    },
+    {
+      "placeId": "NZL",
+      "name": "New Zealand"
+    },
+    {
+      "placeId": "OMN",
+      "name": "Oman"
+    },
+    {
+      "placeId": "PAK",
+      "name": "Pakistan"
+    },
+    {
+      "placeId": "PAN",
+      "name": "Panama"
+    },
+    {
+      "placeId": "PCN",
+      "name": "Pitcairn Islands"
+    },
+    {
+      "placeId": "PER",
+      "name": "Peru"
+    },
+    {
+      "placeId": "PHL",
+      "name": "Philippines"
+    },
+    {
+      "placeId": "PLW",
+      "name": "Palau"
+    },
+    {
+      "placeId": "PNG",
+      "name": "Papua New Guinea"
+    },
+    {
+      "placeId": "POL",
+      "name": "Poland"
+    },
+    {
+      "placeId": "PRI",
+      "name": "Puerto Rico"
+    },
+    {
+      "placeId": "PRK",
+      "name": "North Korea"
+    },
+    {
+      "placeId": "PRT",
+      "name": "Portugal"
+    },
+    {
+      "placeId": "PRY",
+      "name": "Paraguay"
+    },
+    {
+      "placeId": "PSX",
+      "name": "Palestine"
+    },
+    {
+      "placeId": "PYF",
+      "name": "French Polynesia"
+    },
+    {
+      "placeId": "QAT",
+      "name": "Qatar"
+    },
+    {
+      "placeId": "ROU",
+      "name": "Romania"
+    },
+    {
+      "placeId": "RUS",
+      "name": "Russia"
+    },
+    {
+      "placeId": "RWA",
+      "name": "Rwanda"
+    },
+    {
+      "placeId": "SAH",
+      "name": "Western Sahara"
+    },
+    {
+      "placeId": "SAU",
+      "name": "Saudi Arabia"
+    },
+    {
+      "placeId": "SDN",
+      "name": "Sudan"
+    },
+    {
+      "placeId": "SDS",
+      "name": "South Sudan"
+    },
+    {
+      "placeId": "SEN",
+      "name": "Senegal"
+    },
+    {
+      "placeId": "SGP",
+      "name": "Singapore"
+    },
+    {
+      "placeId": "SGS",
+      "name": "South Georgia and the Islands"
+    },
+    {
+      "placeId": "SHN",
+      "name": "Saint Helena"
+    },
+    {
+      "placeId": "SLB",
+      "name": "Solomon Islands"
+    },
+    {
+      "placeId": "SLE",
+      "name": "Sierra Leone"
+    },
+    {
+      "placeId": "SLV",
+      "name": "El Salvador"
+    },
+    {
+      "placeId": "SMR",
+      "name": "San Marino"
+    },
+    {
+      "placeId": "SOL",
+      "name": "Somaliland"
+    },
+    {
+      "placeId": "SOM",
+      "name": "Somalia"
+    },
+    {
+      "placeId": "SPM",
+      "name": "Saint Pierre and Miquelon"
+    },
+    {
+      "placeId": "SRB",
+      "name": "Republic of Serbia"
+    },
+    {
+      "placeId": "STP",
+      "name": "São Tomé and Principe"
+    },
+    {
+      "placeId": "SUR",
+      "name": "Suriname"
+    },
+    {
+      "placeId": "SVK",
+      "name": "Slovakia"
+    },
+    {
+      "placeId": "SVN",
+      "name": "Slovenia"
+    },
+    {
+      "placeId": "SWE",
+      "name": "Sweden"
+    },
+    {
+      "placeId": "SWZ",
+      "name": "eSwatini"
+    },
+    {
+      "placeId": "SXM",
+      "name": "Sint Maarten"
+    },
+    {
+      "placeId": "SYC",
+      "name": "Seychelles"
+    },
+    {
+      "placeId": "SYR",
+      "name": "Syria"
+    },
+    {
+      "placeId": "TCA",
+      "name": "Turks and Caicos Islands"
+    },
+    {
+      "placeId": "TCD",
+      "name": "Chad"
+    },
+    {
+      "placeId": "TGO",
+      "name": "Togo"
+    },
+    {
+      "placeId": "THA",
+      "name": "Thailand"
+    },
+    {
+      "placeId": "TJK",
+      "name": "Tajikistan"
+    },
+    {
+      "placeId": "TKM",
+      "name": "Turkmenistan"
+    },
+    {
+      "placeId": "TLS",
+      "name": "East Timor"
+    },
+    {
+      "placeId": "TON",
+      "name": "Tonga"
+    },
+    {
+      "placeId": "TTO",
+      "name": "Trinidad and Tobago"
+    },
+    {
+      "placeId": "TUN",
+      "name": "Tunisia"
+    },
+    {
+      "placeId": "TUR",
+      "name": "Turkey"
+    },
+    {
+      "placeId": "TUV",
+      "name": "Tuvalu"
+    },
+    {
+      "placeId": "TWN",
+      "name": "Taiwan"
+    },
+    {
+      "placeId": "TZA",
+      "name": "United Republic of Tanzania"
+    },
+    {
+      "placeId": "UGA",
+      "name": "Uganda"
+    },
+    {
+      "placeId": "UKR",
+      "name": "Ukraine"
+    },
+    {
+      "placeId": "UMI",
+      "name": "United States Minor Outlying Islands"
+    },
+    {
+      "placeId": "URY",
+      "name": "Uruguay"
+    },
+    {
+      "placeId": "USA",
+      "name": "United States of America"
+    },
+    {
+      "placeId": "UZB",
+      "name": "Uzbekistan"
+    },
+    {
+      "placeId": "VAT",
+      "name": "Vatican"
+    },
+    {
+      "placeId": "VCT",
+      "name": "Saint Vincent and the Grenadines"
+    },
+    {
+      "placeId": "VEN",
+      "name": "Venezuela"
+    },
+    {
+      "placeId": "VGB",
+      "name": "British Virgin Islands"
+    },
+    {
+      "placeId": "VIR",
+      "name": "United States Virgin Islands"
+    },
+    {
+      "placeId": "VNM",
+      "name": "Vietnam"
+    },
+    {
+      "placeId": "VUT",
+      "name": "Vanuatu"
+    },
+    {
+      "placeId": "WLF",
+      "name": "Wallis and Futuna"
+    },
+    {
+      "placeId": "WSM",
+      "name": "Samoa"
+    },
+    {
+      "placeId": "YEM",
+      "name": "Yemen"
+    },
+    {
+      "placeId": "ZAF",
+      "name": "South Africa"
+    },
+    {
+      "placeId": "ZMB",
+      "name": "Zambia"
+    },
+    {
+      "placeId": "ZWE",
+      "name": "Zimbabwe"
+    }
+  ]
+}

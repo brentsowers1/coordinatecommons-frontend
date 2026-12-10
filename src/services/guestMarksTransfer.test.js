@@ -32,7 +32,7 @@ describe('hasPendingGuestTransferFor', () => {
 
 describe('discardGuestMarksUnlessSignUpPending', () => {
   it('clears the marks when no sign-up is pending', () => {
-    setGuestPlaceVisited('us-state', 'CA', true);
+    setGuestPlaceVisited('us-state', '06', true);
 
     discardGuestMarksUnlessSignUpPending();
 
@@ -40,19 +40,19 @@ describe('discardGuestMarksUnlessSignUpPending', () => {
   });
 
   it('keeps the marks and the pending account while a sign-up is waiting to receive them', () => {
-    setGuestPlaceVisited('us-state', 'CA', true);
+    setGuestPlaceVisited('us-state', '06', true);
     setPendingGuestTransferUsername('alice');
 
     discardGuestMarksUnlessSignUpPending();
 
-    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ CA: true });
+    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ '06': true });
     expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBe('alice');
   });
 });
 
 describe('transferGuestMarksToAccount', () => {
   it('does nothing for an account that is not pending', async () => {
-    setGuestPlaceVisited('us-state', 'CA', true);
+    setGuestPlaceVisited('us-state', '06', true);
     setPendingGuestTransferUsername('bob');
     const save = jest.fn();
 
@@ -62,11 +62,11 @@ describe('transferGuestMarksToAccount', () => {
     });
 
     expect(save).not.toHaveBeenCalled();
-    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ CA: true });
+    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ '06': true });
   });
 
   it('saves every mark as visited, then clears local storage completely', async () => {
-    setGuestPlaceVisited('us-state', 'CA', true);
+    setGuestPlaceVisited('us-state', '06', true);
     setGuestPlaceVisited('us-county', '06075', true);
     setPendingGuestTransferUsername('alice');
     const save = jest.fn().mockResolvedValue({});
@@ -76,7 +76,7 @@ describe('transferGuestMarksToAccount', () => {
       failed: 0,
     });
 
-    expect(save).toHaveBeenCalledWith(SESSION, 'us-state', 'CA', true);
+    expect(save).toHaveBeenCalledWith(SESSION, 'us-state', '06', true);
     expect(save).toHaveBeenCalledWith(SESSION, 'us-county', '06075', true);
     expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBeNull();
@@ -96,7 +96,7 @@ describe('transferGuestMarksToAccount', () => {
   });
 
   it('saves places in the same category one at a time, because the API rewrites one document per category', async () => {
-    ['CA', 'NV', 'OR'].forEach((placeId) => setGuestPlaceVisited('us-state', placeId, true));
+    ['04', '06', '08'].forEach((placeId) => setGuestPlaceVisited('us-state', placeId, true));
     setPendingGuestTransferUsername('alice');
     let inFlight = 0;
     let maxInFlight = 0;
@@ -114,26 +114,26 @@ describe('transferGuestMarksToAccount', () => {
   });
 
   it('keeps unsaved marks and the pending account when a save fails, and does not throw', async () => {
-    ['CA', 'NV', 'OR'].forEach((placeId) => setGuestPlaceVisited('us-state', placeId, true));
-    setGuestPlaceVisited('country', 'FR', true);
+    ['04', '06', '08'].forEach((placeId) => setGuestPlaceVisited('us-state', placeId, true));
+    setGuestPlaceVisited('country', 'FRA', true);
     setPendingGuestTransferUsername('alice');
     const save = jest.fn(async (_session, placeCategory, placeId) => {
-      if (placeCategory === 'us-state' && placeId === 'NV') {
+      if (placeCategory === 'us-state' && placeId === '06') {
         throw { kind: 'TIMEOUT' };
       }
     });
 
     const result = await transferGuestMarksToAccount(SESSION, save);
 
-    // CA and FR were saved; NV failed, so NV and OR remain.
+    // 04 and FRA were saved; 06 failed, so 06 and 08 remain.
     expect(result).toEqual({ transferred: 2, failed: 2 });
-    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ NV: true, OR: true });
+    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ '06': true, '08': true });
     expect(loadGuestVisitedPlaceIds().country).toEqual({});
     expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBe('alice');
   });
 
   it('retries the remaining marks on a later login', async () => {
-    setGuestPlaceVisited('us-state', 'NV', true);
+    setGuestPlaceVisited('us-state', '32', true);
     setPendingGuestTransferUsername('alice');
 
     await transferGuestMarksToAccount(SESSION, jest.fn().mockRejectedValue({ kind: 'FAILURE' }));
@@ -141,7 +141,7 @@ describe('transferGuestMarksToAccount', () => {
     const result = await transferGuestMarksToAccount(SESSION, retry);
 
     expect(result).toEqual({ transferred: 1, failed: 0 });
-    expect(retry).toHaveBeenCalledWith(SESSION, 'us-state', 'NV', true);
+    expect(retry).toHaveBeenCalledWith(SESSION, 'us-state', '32', true);
     expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(GUEST_TRANSFER_USERNAME_STORAGE_KEY)).toBeNull();
   });

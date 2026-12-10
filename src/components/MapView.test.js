@@ -1,23 +1,21 @@
-// Tests for MapView: the Maps script and boundary-data loading states, the
-// single persistent map, the boundary overlay on the map's Data layer, map
-// clicks, county mode, and the read-only view of another user's places.
+// Tests for MapView: Maps script loading, the boundary loading states, the
+// single persistent map, the fill and border overlays, map clicks, the
+// category minimum zoom and lists, and the read-only view of another user's
+// places.
 //
 // The Google Maps API is replaced by a fake `window.google.maps` whose Map has
-// a fake Data layer. useGoogleMapsLoader, the boundary cache and the shared
-// stores are module-level, so they are reset before every test.
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+// a fake Data layer. The viewport boundary loader is replaced by fixed results
+// per category (its own behavior is tested in useViewportPlaceBoundaries.test.js).
+// useGoogleMapsLoader and the shared stores are module-level, so they are
+// reset before every test.
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 
-import {
-  COUNTY_INITIAL_CENTER,
-  MapView,
-  countyPlacesFromFeatureCollection,
-  focusCountyMapAtMinimumZoom,
-} from './MapView';
+import { MINIMUM_ZOOM_CENTER, MapView, applyMinimumZoom } from './MapView';
 import { GOOGLE_MAPS_SCRIPT_ID, useGoogleMapsLoader } from './useGoogleMapsLoader';
-import { HOVERED_COUNTY_STYLE } from './PlaceBoundaryOverlay';
+import { HOVERED_STYLE } from './PlaceBoundaryOverlay';
+import { PARENT_BORDER_STROKE_WEIGHT } from './BoundaryLineOverlay';
 import { SessionActionsProvider } from '../state/session';
 import { NOT_VISITED_FILL_COLOR, VISITED_FILL_COLOR } from './resolveFillColor';
-import { clearPlaceBoundariesCache } from '../data/placeBoundaries';
 import { emptyPlaceIdsByCategory } from '../data/placeCategories';
 import { GUEST_VISITED_PLACES_STORAGE_KEY } from '../state/guestVisitedPlacesStorage';
 import {
@@ -43,43 +41,46 @@ jest.mock('../services/visitRecordApiClient', () => ({
   saveUserAttributes: jest.fn(),
 }));
 
-// When set, replaces the viewport county loader's result (it is otherwise
-// the real hook).
-let mockCountyBoundaries = null;
-jest.mock('../state/useViewportCountyBoundaries', () => {
-  const actual = jest.requireActual('../state/useViewportCountyBoundaries');
-  return {
-    ...actual,
-    useViewportCountyBoundaries: (...args) =>
-      mockCountyBoundaries ?? actual.useViewportCountyBoundaries(...args),
-  };
-});
+// The loader result per category; replaced by individual tests.
+let mockBoundaries;
+jest.mock('../state/useViewportPlaceBoundaries', () => ({
+  useViewportPlaceBoundaries: (_map, placeCategory) => mockBoundaries[placeCategory],
+}));
 
 const SESSION = { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 3600000 };
 
-function geojson(places) {
+function boundaryResponse(placeIds, borders = []) {
   return {
     type: 'FeatureCollection',
-    features: places.map(([stateId, name]) => ({
+    features: placeIds.map((placeId) => ({
       type: 'Feature',
       geometry: null,
-      properties: { stateId, name },
+      properties: { placeId },
     })),
+    borders: {
+      type: 'FeatureCollection',
+      features: borders.map(([placeIds, parentBorder]) => ({
+        type: 'Feature',
+        geometry: null,
+        properties: { placeIds, parentBorder },
+      })),
+    },
+    metadata: { minimumZoom: 0, maximumZoom: 18, coverage: null },
   };
 }
 
-const STATE_GEOJSON = geojson([
-  ['CA', 'California'],
-  ['NV', 'Nevada'],
-]);
-const PROVINCE_GEOJSON = geojson([['ON', 'Ontario']]);
-
-function okResponse(body) {
-  return { ok: true, json: () => Promise.resolve(body) };
+function ready(featureCollection) {
+  return { status: 'ready', featureCollection, retry: jest.fn() };
 }
 
-function neverSettles() {
-  return new Promise(() => {});
+function defaultBoundaries() {
+  return {
+    'us-state': ready(boundaryResponse(['06', '32'], [[['06', '32'], false]])),
+    'us-county': ready(
+      boundaryResponse(['51059', '24031'], [[['51059', '24031'], true], [['51059'], false]])
+    ),
+    country: ready(boundaryResponse(['FRA'])),
+  };
 }
 
 // --- Fake Google Maps -------------------------------------------------------
@@ -132,9 +133,11 @@ function createFakeMap({ zoom }) {
     setCenter: jest.fn(),
     setOptions: jest.fn(),
     addListener: jest.fn(() => ({ remove: jest.fn() })),
-    getBounds: jest.fn(() => null),
   };
 }
+
+// Border line layers created by BoundaryLineOverlay, newest last.
+let lineLayers;
 
 function installGoogleMaps({ importLibrary = jest.fn().mockResolvedValue({}) } = {}) {
   const maps = {
@@ -142,16 +145,21 @@ function installGoogleMaps({ importLibrary = jest.fn().mockResolvedValue({}) } =
     Map: jest.fn(function FakeMap(element, options) {
       return createFakeMap(options);
     }),
-    Polyline: jest.fn(function FakePolyline(options) {
-      this.options = options;
-      this.setMap = jest.fn();
+    Data: jest.fn(function FakeData({ style }) {
+      const layer = createFakeDataLayer();
+      layer.style = style;
+      layer.setMap = jest.fn((map) => {
+        layer.map = map;
+      });
+      lineLayers.push(layer);
+      return layer;
     }),
   };
   window.google = { maps };
   return maps;
 }
 
-const featureIds = (map) => map.data.features.map((feature) => feature.getProperty('placeId'));
+const featureIds = (layer) => layer.features.map((feature) => feature.getProperty('placeId'));
 const featureFor = (map, placeId) =>
   map.data.features.find((feature) => feature.getProperty('placeId') === placeId);
 const fillColors = (map) =>
@@ -161,6 +169,7 @@ const fillColors = (map) =>
       map.data.style(feature).fillColor,
     ])
   );
+const drawnLineLayer = () => lineLayers.find((layer) => layer.map);
 
 // --- Rendering helpers ------------------------------------------------------
 
@@ -178,12 +187,11 @@ function renderMapView(element) {
   return render(<SessionActionsProvider>{element}</SessionActionsProvider>);
 }
 
-/** Renders MapView with the Maps API ready and the boundary data loaded. */
+/** Renders MapView with the Maps API ready. */
 async function renderReadyMapView(props = {}) {
   const maps = installGoogleMaps();
   renderMapView(<MapView {...props} />);
   await finishMapScriptLoad();
-  await waitFor(() => expect(screen.queryByTestId('map-view-loading')).toBeNull());
   return maps.Map.mock.results[0].value;
 }
 
@@ -221,31 +229,21 @@ function restartGoogleMapsLoader() {
   unmount();
 }
 
-const originalFetch = global.fetch;
-
 beforeEach(() => {
   window.localStorage.clear();
-  clearPlaceBoundariesCache();
-  mockCountyBoundaries = null;
+  mockBoundaries = defaultBoundaries();
+  lineLayers = [];
   [listVisitedPlaces, listPublicVisitedPlaces, saveVisitedPlace].forEach((mock) => mock.mockReset());
-  global.fetch = jest.fn((path) =>
-    Promise.resolve(okResponse(path.includes('canada') ? PROVINCE_GEOJSON : STATE_GEOJSON))
-  );
   resetSharedState();
   restartGoogleMapsLoader();
 });
 
 afterEach(() => {
   delete window.google;
-  global.fetch = originalFetch;
   document.querySelectorAll(`#${GOOGLE_MAPS_SCRIPT_ID}`).forEach((tag) => tag.remove());
 });
 
 describe('MapView - Maps script', () => {
-  beforeEach(() => {
-    global.fetch = jest.fn(neverSettles);
-  });
-
   it('shows only the loading indicator and the login prompt until the script is ready', () => {
     installGoogleMaps();
     const onRequestLogin = jest.fn();
@@ -292,84 +290,61 @@ describe('MapView - Maps script', () => {
   });
 });
 
-describe('MapView - boundary data', () => {
-  it('shows the boundary loading indicator alongside the mounted map until the data arrives', async () => {
-    let resolveFetch;
-    global.fetch = jest.fn(
-      () =>
-        new Promise((resolve) => {
-          resolveFetch = resolve;
-        })
-    );
-    const maps = installGoogleMaps();
-    renderMapView(<MapView />);
-    await finishMapScriptLoad();
-    const map = maps.Map.mock.results[0].value;
+describe('MapView - boundary status', () => {
+  it.each([
+    ['us-state', 'Loading state boundaries'],
+    ['us-county', 'Loading county boundaries'],
+    ['country', 'Loading country boundaries'],
+  ])('names the %s noun while its boundaries load, alongside the map', async (placeCategory, text) => {
+    renderStore(useSelectedPlaceCategory).set(placeCategory);
+    mockBoundaries[placeCategory] = { status: 'loading', featureCollection: null, retry: jest.fn() };
+    const map = await renderReadyMapView();
 
-    const mapView = screen.getByTestId('map-view');
-    expect(within(mapView).getByTestId('google-map-canvas')).toBeInTheDocument();
-    expect(within(mapView).getByTestId('map-view-loading')).toBeInTheDocument();
-    expect(featureIds(map)).toEqual([]);
-
-    await act(async () => resolveFetch(okResponse(STATE_GEOJSON)));
-
-    expect(screen.queryByTestId('map-view-loading')).toBeNull();
-    expect(featureIds(map)).toEqual(['CA', 'NV']);
+    expect(screen.getByTestId('boundaries-loading')).toHaveTextContent(text);
+    expect(screen.getByTestId('google-map-canvas')).toBeInTheDocument();
+    expect(featureIds(map.data)).toEqual([]);
   });
 
-  it('shows the region data error alongside the map and loads the data on retry', async () => {
-    global.fetch = jest
-      .fn()
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce(okResponse(STATE_GEOJSON));
-    const maps = installGoogleMaps();
-    renderMapView(<MapView />);
-    await finishMapScriptLoad();
-    const map = maps.Map.mock.results[0].value;
+  it('shows the boundary load error with a retry, keeping the boundaries already shown', async () => {
+    renderStore(useSelectedPlaceCategory).set('country');
+    mockBoundaries.country = { ...ready(boundaryResponse(['FRA'])), status: 'error' };
+    const map = await renderReadyMapView();
 
-    expect(await screen.findByTestId('map-view-error')).toHaveTextContent(
-      'The region data failed to load.'
+    expect(screen.getByTestId('boundaries-load-error')).toHaveTextContent(
+      'Country boundaries could not be loaded.'
     );
-    expect(screen.getByTestId('google-map-canvas')).toBeInTheDocument();
+    expect(featureIds(map.data)).toEqual(['FRA']);
+    fireEvent.click(screen.getByText('Retry loading country boundaries'));
+    expect(mockBoundaries.country.retry).toHaveBeenCalledTimes(1);
+  });
 
-    fireEvent.click(screen.getByText('Retry loading region data'));
+  it('shows the zoom prompt below the category minimum zoom', async () => {
+    renderStore(useSelectedPlaceCategory).set('us-county');
+    mockBoundaries['us-county'] = { status: 'below-zoom', featureCollection: null, retry: jest.fn() };
+    await renderReadyMapView();
 
-    await waitFor(() => expect(featureIds(map)).toEqual(['CA', 'NV']));
-    expect(screen.queryByTestId('map-view-error')).toBeNull();
-    expect(global.fetch).toHaveBeenCalledTimes(2);
-    expect(maps.Map).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('boundaries-zoom-prompt')).toHaveTextContent(
+      'Zoom in to level 5 to view county boundaries.'
+    );
   });
 });
 
 describe('MapView - one map for every category', () => {
-  it('keeps the same map while switching categories and while the new category loads', async () => {
-    let resolveProvinces;
-    global.fetch = jest.fn((path) =>
-      path.includes('canada')
-        ? new Promise((resolve) => {
-            resolveProvinces = () => resolve(okResponse(PROVINCE_GEOJSON));
-          })
-        : Promise.resolve(okResponse(STATE_GEOJSON))
-    );
+  it('keeps the same map while switching categories and draws only the selected category', async () => {
     const category = renderStore(useSelectedPlaceCategory);
     const map = await renderReadyMapView();
     // The same container element throughout means the canvas never remounted.
     const canvas = screen.getByTestId('google-map-canvas');
     const mapElement = canvas.firstChild;
-    expect(featureIds(map)).toEqual(['CA', 'NV']);
+    expect(featureIds(map.data)).toEqual(['06', '32']);
 
-    category.set('canada-state');
-    expect(screen.getByTestId('map-view-loading')).toBeInTheDocument();
-    expect(screen.getByTestId('google-map-canvas')).toBe(canvas);
-    expect(featureIds(map)).toEqual([]);
+    category.set('country');
+    expect(featureIds(map.data)).toEqual(['FRA']);
+    expect(drawnLineLayer().features).toHaveLength(0);
 
-    await act(async () => resolveProvinces());
-    expect(featureIds(map)).toEqual(['ON']);
-
-    // The state boundaries are cached, so switching back needs no new fetch.
     category.set('us-state');
-    expect(featureIds(map)).toEqual(['CA', 'NV']);
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(featureIds(map.data)).toEqual(['06', '32']);
+    expect(drawnLineLayer().features).toHaveLength(1);
 
     expect(window.google.maps.Map).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('google-map-canvas')).toBe(canvas);
@@ -377,17 +352,31 @@ describe('MapView - one map for every category', () => {
   });
 });
 
-describe('MapView - overlay and clicks', () => {
-  it('colors and lists visited and not visited places', async () => {
+describe('MapView - overlays and clicks', () => {
+  it('colors the drawn places and lists every catalog place by visited status', async () => {
     renderStore(useVisitedPlaceIdsByCategory).set({
       ...emptyPlaceIdsByCategory(),
-      'us-state': { CA: true },
+      'us-state': { '06': true },
     });
     const map = await renderReadyMapView();
 
-    expect(fillColors(map)).toEqual({ CA: VISITED_FILL_COLOR, NV: NOT_VISITED_FILL_COLOR });
-    expect(screen.getByTestId('visited-state-item-CA')).toHaveTextContent('California');
-    expect(screen.getByTestId('not-visited-state-item-NV')).toHaveTextContent('Nevada');
+    expect(fillColors(map)).toEqual({ '06': VISITED_FILL_COLOR, '32': NOT_VISITED_FILL_COLOR });
+    expect(screen.getByTestId('visited-state-item-06')).toHaveTextContent('California');
+    expect(screen.getByTestId('not-visited-state-item-32')).toHaveTextContent('Nevada');
+    // Every state is listed, not just the two in the response.
+    expect(screen.getByTestId('not-visited-states-list').children).toHaveLength(50);
+  });
+
+  it('draws the response borders on a separate line layer, thicker for parent borders', async () => {
+    renderStore(useSelectedPlaceCategory).set('us-county');
+    const map = await renderReadyMapView();
+
+    const layer = drawnLineLayer();
+    expect(layer.map).toBe(map);
+    expect(layer.features.map((feature) => layer.style(feature).strokeWeight)).toEqual([
+      PARENT_BORDER_STROKE_WEIGHT,
+      1,
+    ]);
   });
 
   it("stores a guest's click in the shared store and local storage without calling the API", async () => {
@@ -395,15 +384,15 @@ describe('MapView - overlay and clicks', () => {
     const map = await renderReadyMapView();
 
     act(() => {
-      map.data.trigger('click', { feature: featureFor(map, 'NV') });
+      map.data.trigger('click', { feature: featureFor(map, '32') });
     });
 
-    expect(visited.get()['us-state']).toEqual({ NV: true });
+    expect(visited.get()['us-state']).toEqual({ '32': true });
     expect(
       JSON.parse(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY))['us-state']
-    ).toEqual({ NV: true });
-    expect(fillColors(map).NV).toBe(VISITED_FILL_COLOR);
-    expect(screen.getByTestId('visited-state-item-NV')).toBeInTheDocument();
+    ).toEqual({ '32': true });
+    expect(fillColors(map)['32']).toBe(VISITED_FILL_COLOR);
+    expect(screen.getByTestId('visited-state-item-32')).toBeInTheDocument();
     expect(saveVisitedPlace).not.toHaveBeenCalled();
     expect(listVisitedPlaces).not.toHaveBeenCalled();
   });
@@ -421,7 +410,7 @@ describe('MapView - overlay and clicks', () => {
 describe('MapView - signed-in visited places', () => {
   it('shows a load error with a retry that loads the places', async () => {
     renderStore(useSession).set(SESSION);
-    listVisitedPlaces.mockRejectedValueOnce({ kind: 'FAILURE' }).mockResolvedValueOnce(['CA']);
+    listVisitedPlaces.mockRejectedValueOnce({ kind: 'FAILURE' }).mockResolvedValueOnce(['06']);
     await renderReadyMapView();
 
     expect(await screen.findByTestId('visited-states-load-error')).toHaveTextContent(
@@ -431,7 +420,7 @@ describe('MapView - signed-in visited places', () => {
 
     fireEvent.click(screen.getByText('Retry loading visited places'));
 
-    expect(await screen.findByTestId('visited-state-item-CA')).toBeInTheDocument();
+    expect(await screen.findByTestId('visited-state-item-06')).toBeInTheDocument();
     expect(screen.queryByTestId('visited-states-load-error')).toBeNull();
     expect(listVisitedPlaces).toHaveBeenCalledTimes(2);
     expect(listVisitedPlaces).toHaveBeenLastCalledWith(SESSION, 'us-state');
@@ -447,22 +436,22 @@ describe('MapView - shared places (publicUsername)', () => {
     async (_label, session) => {
       renderStore(useSession).set(session);
       const visited = renderStore(useVisitedPlaceIdsByCategory);
-      visited.set({ ...emptyPlaceIdsByCategory(), 'us-state': { NV: true } });
-      listPublicVisitedPlaces.mockResolvedValue(['CA']);
+      visited.set({ ...emptyPlaceIdsByCategory(), 'us-state': { '32': true } });
+      listPublicVisitedPlaces.mockResolvedValue(['06']);
       const map = await renderReadyMapView({ publicUsername: 'bob' });
 
-      expect(await screen.findByTestId('visited-state-item-CA')).toBeInTheDocument();
-      expect(screen.getByTestId('not-visited-state-item-NV')).toBeInTheDocument();
-      expect(fillColors(map)).toEqual({ CA: VISITED_FILL_COLOR, NV: NOT_VISITED_FILL_COLOR });
+      expect(await screen.findByTestId('visited-state-item-06')).toBeInTheDocument();
+      expect(screen.getByTestId('not-visited-state-item-32')).toBeInTheDocument();
+      expect(fillColors(map)).toEqual({ '06': VISITED_FILL_COLOR, '32': NOT_VISITED_FILL_COLOR });
       expect(listPublicVisitedPlaces).toHaveBeenCalledWith('bob', 'us-state');
       expect(screen.queryByTestId('login-prompt-banner')).toBeNull();
 
       act(() => {
-        map.data.trigger('click', { feature: featureFor(map, 'CA') });
+        map.data.trigger('click', { feature: featureFor(map, '06') });
       });
 
-      expect(fillColors(map).CA).toBe(VISITED_FILL_COLOR);
-      expect(visited.get()['us-state']).toEqual({ NV: true });
+      expect(fillColors(map)['06']).toBe(VISITED_FILL_COLOR);
+      expect(visited.get()['us-state']).toEqual({ '32': true });
       expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
       expect(saveVisitedPlace).not.toHaveBeenCalled();
       expect(listVisitedPlaces).not.toHaveBeenCalled();
@@ -470,40 +459,14 @@ describe('MapView - shared places (publicUsername)', () => {
   );
 });
 
-describe('MapView - county mode', () => {
-  const COUNTY_FEATURE_COLLECTION = {
-    type: 'FeatureCollection',
-    features: [{ type: 'Feature', properties: { placeId: '51059', name: 'Fairfax County' } }],
-    stateBoundaries: {
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          properties: { id: 'VA-MD' },
-          geometry: {
-            type: 'LineString',
-            coordinates: [
-              [-77, 38],
-              [-78, 39],
-            ],
-          },
-        },
-      ],
-    },
-  };
-
-  function countyResult(overrides) {
-    return { status: 'ready', featureCollection: null, error: null, retry: jest.fn(), ...overrides };
-  }
-
+describe('MapView - county map', () => {
   it('recenters at zoom 5 with minZoom 5 for counties and restores minZoom 0 afterwards', async () => {
-    mockCountyBoundaries = countyResult({ status: 'below-zoom' });
     const category = renderStore(useSelectedPlaceCategory);
     const map = await renderReadyMapView();
     expect(map.setOptions).toHaveBeenLastCalledWith({ minZoom: 0 });
 
     category.set('us-county');
-    expect(map.setCenter).toHaveBeenCalledWith(COUNTY_INITIAL_CENTER);
+    expect(map.setCenter).toHaveBeenCalledWith(MINIMUM_ZOOM_CENTER);
     expect(map.setZoom).toHaveBeenCalledWith(5);
     expect(map.setOptions).toHaveBeenLastCalledWith({ minZoom: 5 });
     // Recentering has to happen before the minimum zoom clamps the view.
@@ -516,74 +479,36 @@ describe('MapView - county mode', () => {
     expect(window.google.maps.Map).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves a map that already shows county detail where it is', () => {
-    const map = { getZoom: () => 7, setCenter: jest.fn(), setZoom: jest.fn() };
+  it('leaves a map that is already zoomed in far enough where it is', () => {
+    const map = { getZoom: () => 7, setCenter: jest.fn(), setZoom: jest.fn(), setOptions: jest.fn() };
 
-    focusCountyMapAtMinimumZoom(map);
+    applyMinimumZoom(map, 5);
 
     expect(map.setCenter).not.toHaveBeenCalled();
     expect(map.setZoom).not.toHaveBeenCalled();
+    expect(map.setOptions).toHaveBeenCalledWith({ minZoom: 5 });
   });
 
-  it('names counties "Name, ST" and skips features without an id or a name', () => {
-    expect(
-      countyPlacesFromFeatureCollection({
-        features: [
-          { properties: { placeId: '51059', name: 'Fairfax County' } },
-          { properties: { placeId: '06075', name: 'San Francisco County' } },
-          { properties: { placeId: '06001' } },
-          { properties: { name: 'Nameless' } },
-        ],
-      })
-    ).toEqual([
-      { placeId: '51059', name: 'Fairfax County, VA' },
-      { placeId: '06075', name: 'San Francisco County, CA' },
-    ]);
-    expect(countyPlacesFromFeatureCollection(null)).toEqual([]);
-  });
-
-  it('draws the viewport counties and state outlines and names counties with their state', async () => {
+  it('lists only the loaded counties, names them with their state, and highlights on hover', async () => {
     renderStore(useSelectedPlaceCategory).set('us-county');
-    mockCountyBoundaries = countyResult({ featureCollection: COUNTY_FEATURE_COLLECTION });
     const map = await renderReadyMapView();
 
-    expect(featureIds(map)).toEqual(['51059']);
+    expect(featureIds(map.data)).toEqual(['51059', '24031']);
+    expect(screen.getByTestId('not-visited-states-list').children).toHaveLength(2);
     expect(screen.getByTestId('not-visited-state-item-51059')).toHaveTextContent(
       'Fairfax County, VA'
     );
-    expect(window.google.maps.Polyline).toHaveBeenCalledTimes(1);
-    expect(window.google.maps.Polyline).toHaveBeenCalledWith(expect.objectContaining({ map }));
+    expect(screen.getByTestId('not-visited-state-item-24031')).toHaveTextContent(
+      'Montgomery County, MD'
+    );
 
     const feature = featureFor(map, '51059');
     act(() => {
       map.data.trigger('mouseover', { feature });
     });
-    expect(map.data.overrideStyle).toHaveBeenCalledWith(feature, HOVERED_COUNTY_STYLE);
+    expect(map.data.overrideStyle).toHaveBeenCalledWith(feature, HOVERED_STYLE);
     expect(screen.getByTestId('state-info-panel-content')).toHaveTextContent(
       /Fairfax County, VA . Not visited/
     );
-  });
-
-  it.each([
-    ['below-zoom', 'county-zoom-prompt', 'Zoom in to level 5 to view county boundaries.'],
-    ['loading', 'county-boundaries-loading', 'Loading county boundaries'],
-  ])('shows the %s county status', async (status, testId, text) => {
-    renderStore(useSelectedPlaceCategory).set('us-county');
-    mockCountyBoundaries = countyResult({ status });
-    await renderReadyMapView();
-
-    expect(screen.getByTestId(testId)).toHaveTextContent(text);
-  });
-
-  it('shows the county load error with a retry', async () => {
-    renderStore(useSelectedPlaceCategory).set('us-county');
-    mockCountyBoundaries = countyResult({ status: 'error', error: 'County service unavailable.' });
-    await renderReadyMapView();
-
-    expect(screen.getByTestId('county-boundaries-load-error')).toHaveTextContent(
-      'County service unavailable.'
-    );
-    fireEvent.click(screen.getByText('Retry loading county boundaries'));
-    expect(mockCountyBoundaries.retry).toHaveBeenCalledTimes(1);
   });
 });

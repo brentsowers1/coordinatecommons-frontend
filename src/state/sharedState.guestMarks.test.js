@@ -8,15 +8,14 @@ import { setGuestPlaceVisited } from './guestVisitedPlacesStorage';
 describe('shared visited-place store on page load', () => {
   it('starts from the signed-out visitor\'s marks saved in local storage', () => {
     window.localStorage.clear();
-    setGuestPlaceVisited('us-state', 'CA', true);
-    setGuestPlaceVisited('country', 'FR', true);
+    setGuestPlaceVisited('us-state', '06', true);
+    setGuestPlaceVisited('country', 'FRA', true);
 
     const { useVisitedPlaceIdsByCategory } = require('./sharedState');
     const { result } = renderHook(() => useVisitedPlaceIdsByCategory());
 
-    expect(result.current[0]['us-state']).toEqual({ CA: true });
-    expect(result.current[0].country).toEqual({ FR: true });
+    expect(result.current[0]['us-state']).toEqual({ '06': true });
+    expect(result.current[0].country).toEqual({ FRA: true });
     expect(result.current[0]['us-county']).toEqual({});
-    expect(result.current[0]['canada-state']).toEqual({});
   });
 });

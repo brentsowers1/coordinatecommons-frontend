@@ -1,29 +1,25 @@
-// Draws place boundaries on the Google Maps Data layer, colored by visited
+// Draws place fills on the map's Google Maps Data layer, colored by visited
 // status, for every place category. The Data layer reports which feature is
 // under the pointer, so no hit-testing is done here.
+//
+// Fills have no outline: the API cuts them at tile edges, and an outline
+// would draw those cuts. Borders are drawn by BoundaryLineOverlay.
 import React from 'react';
 import { useInfoPanelPlaceId } from '../state/sharedState';
 import { resolveFillColor } from './resolveFillColor';
 
 export const DEFAULT_FILL_OPACITY = 0.5;
 export const HOVERED_FILL_OPACITY = 0.7;
-export const HOVERED_STROKE_WEIGHT = 3;
 
-const BOUNDARY_STYLE = {
+const FILL_STYLE = {
   fillOpacity: DEFAULT_FILL_OPACITY,
-  strokeColor: '#000000',
-  strokeOpacity: 0.8,
-  strokeWeight: 1,
+  strokeOpacity: 0,
+  strokeWeight: 0,
   clickable: true,
 };
 
-// Hover styles, applied on top of BOUNDARY_STYLE. County borders stay thin
-// because thick borders around small counties hide the map.
-export const HOVERED_PLACE_STYLE = {
-  fillOpacity: HOVERED_FILL_OPACITY,
-  strokeWeight: HOVERED_STROKE_WEIGHT,
-};
-export const HOVERED_COUNTY_STYLE = { fillOpacity: HOVERED_FILL_OPACITY };
+// Applied on top of FILL_STYLE to the hovered place.
+export const HOVERED_STYLE = { fillOpacity: HOVERED_FILL_OPACITY };
 
 /**
  * Whether the device has a mouse-like pointer that can hover. On such
@@ -50,7 +46,6 @@ function hasDataLayer(map) {
  * @param {{ features: Array } | null} props.featureCollection - features need
  *   `properties.placeId`.
  * @param {{ [placeId: string]: true } | undefined} props.visitedPlaceIds
- * @param {Object} [props.hoveredStyle] - style for the hovered place.
  * @param {(placeId: string) => void} [props.onPlaceClick]
  * @param {boolean} [props.readOnly] - when true, clicks never call
  *   `onPlaceClick`, though tapping still shows the place in the info panel.
@@ -59,7 +54,6 @@ export function PlaceBoundaryOverlay({
   map,
   featureCollection,
   visitedPlaceIds,
-  hoveredStyle = HOVERED_PLACE_STYLE,
   onPlaceClick = () => {},
   readOnly = false,
 }) {
@@ -69,7 +63,7 @@ export function PlaceBoundaryOverlay({
   const [, setInfoPanelPlaceId] = useInfoPanelPlaceId();
   // The listeners are registered once per map and read the latest props here.
   const latestPropsRef = React.useRef(null);
-  latestPropsRef.current = { hoveredStyle, onPlaceClick, readOnly, isHoverCapable };
+  latestPropsRef.current = { onPlaceClick, readOnly, isHoverCapable };
   const latestVisitedPlaceIdsRef = React.useRef(visitedPlaceIds);
   const featuresByPlaceIdRef = React.useRef(new Map());
 
@@ -80,7 +74,7 @@ export function PlaceBoundaryOverlay({
     const listeners = [
       map.data.addListener('mouseover', (event) => {
         if (latestPropsRef.current.isHoverCapable) {
-          map.data.overrideStyle(event.feature, latestPropsRef.current.hoveredStyle);
+          map.data.overrideStyle(event.feature, HOVERED_STYLE);
           setInfoPanelPlaceId(event.feature.getProperty('placeId'));
         }
       }),
@@ -138,7 +132,7 @@ export function PlaceBoundaryOverlay({
   React.useEffect(() => {
     if (hasDataLayer(map)) {
       map.data.setStyle((feature) => ({
-        ...BOUNDARY_STYLE,
+        ...FILL_STYLE,
         fillColor: resolveFillColor(
           feature.getProperty('placeId'),
           latestVisitedPlaceIdsRef.current

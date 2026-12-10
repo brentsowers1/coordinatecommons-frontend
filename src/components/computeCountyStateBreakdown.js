@@ -21,27 +21,27 @@ export function formatPercentVisited(visitedCount, totalCount) {
 }
 
 /**
- * Groups visited counties by state. Visited IDs that are not a GEOID in one
- * of the 50 states or DC are ignored, since they do not represent a county
- * the map can display.
+ * Groups visited counties by state. Visited IDs that are not in the county
+ * catalog are ignored, since they do not represent a county the map can
+ * display.
  *
  * @param {{ [countyPlaceId: string]: true }} [visitedCountyIds]
  * @returns {Array<{ stateId: string, name: string, visitedCount: number, totalCount: number }>}
  *   one row per state, ordered by state name.
  */
 export function computeCountyStateBreakdown(visitedCountyIds = {}) {
-  const visitedByFips = new Map();
+  const visitedByStateId = new Map();
   Object.keys(visitedCountyIds).forEach((countyPlaceId) => {
     const state = stateForCountyPlaceId(countyPlaceId);
     if (state) {
-      visitedByFips.set(state.fips, (visitedByFips.get(state.fips) ?? 0) + 1);
+      visitedByStateId.set(state.stateId, (visitedByStateId.get(state.stateId) ?? 0) + 1);
     }
   });
 
   return US_STATE_COUNTY_TOTALS.map((state) => ({
     stateId: state.stateId,
     name: state.name,
-    visitedCount: visitedByFips.get(state.fips) ?? 0,
+    visitedCount: visitedByStateId.get(state.stateId) ?? 0,
     totalCount: state.countyCount,
   })).sort((left, right) => left.name.localeCompare(right.name));
 }

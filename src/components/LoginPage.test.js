@@ -39,7 +39,7 @@ function ResetSharedState() {
   const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   React.useEffect(() => {
     setSession(null);
-    setVisitedPlaceIdsByCategory({ 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} });
+    setVisitedPlaceIdsByCategory({ 'us-state': {}, 'us-county': {}, country: {} });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;

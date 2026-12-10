@@ -11,49 +11,48 @@ describe('guestVisitedPlacesStorage', () => {
     expect(loadGuestVisitedPlaceIds()).toEqual({
       'us-state': {},
       'us-county': {},
-      'canada-state': {},
       country: {},
     });
     expect(emptyPlaceIdsByCategory()).toEqual(loadGuestVisitedPlaceIds());
   });
 
   it('stores a visited place and reads it back, keeping other categories separate', () => {
-    expect(setGuestPlaceVisited('us-state', 'CA', true)).toBe(true);
+    expect(setGuestPlaceVisited('us-state', '06', true)).toBe(true);
     expect(setGuestPlaceVisited('us-county', '06075', true)).toBe(true);
 
     const stored = loadGuestVisitedPlaceIds();
-    expect(stored['us-state']).toEqual({ CA: true });
+    expect(stored['us-state']).toEqual({ '06': true });
     expect(stored['us-county']).toEqual({ '06075': true });
     expect(stored.country).toEqual({});
   });
 
   it('removes a place when it is marked not visited, leaving other marks alone', () => {
-    setGuestPlaceVisited('us-state', 'CA', true);
-    setGuestPlaceVisited('us-state', 'NV', true);
+    setGuestPlaceVisited('us-state', '06', true);
+    setGuestPlaceVisited('us-state', '32', true);
 
-    setGuestPlaceVisited('us-state', 'CA', false);
+    setGuestPlaceVisited('us-state', '06', false);
 
-    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ NV: true });
+    expect(loadGuestVisitedPlaceIds()['us-state']).toEqual({ '32': true });
   });
 
   it('ignores corrupt or unexpected stored data', () => {
     window.localStorage.setItem(GUEST_VISITED_PLACES_STORAGE_KEY, '{not json');
     expect(loadGuestVisitedPlaceIds()).toEqual(emptyPlaceIdsByCategory());
 
-    window.localStorage.setItem(GUEST_VISITED_PLACES_STORAGE_KEY, JSON.stringify(['CA']));
+    window.localStorage.setItem(GUEST_VISITED_PLACES_STORAGE_KEY, JSON.stringify(['06']));
     expect(loadGuestVisitedPlaceIds()).toEqual(emptyPlaceIdsByCategory());
 
     window.localStorage.setItem(
       GUEST_VISITED_PLACES_STORAGE_KEY,
       JSON.stringify({
-        'us-state': { CA: true, NV: false, TX: 'yes' },
+        'us-state': { '06': true, '32': false, '48': 'yes' },
         'not-a-category': { XX: true },
         country: ['US'],
       })
     );
     expect(loadGuestVisitedPlaceIds()).toEqual({
       ...emptyPlaceIdsByCategory(),
-      'us-state': { CA: true },
+      'us-state': { '06': true },
     });
   });
 
@@ -67,6 +66,6 @@ describe('guestVisitedPlacesStorage', () => {
       throw new Error('quota exceeded');
     });
 
-    expect(setGuestPlaceVisited('us-state', 'CA', true)).toBe(false);
+    expect(setGuestPlaceVisited('us-state', '06', true)).toBe(false);
   });
 });

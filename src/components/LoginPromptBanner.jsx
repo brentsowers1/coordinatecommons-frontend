@@ -47,7 +47,7 @@ function NeutralMessage({ onRequestLogin, onRequestSignUp }) {
       <a href="#" onClick={handleSignUpClick} data-testid="login-prompt-signup-link">
         sign up for an account
       </a>
-      , to save your visited states, counties, provinces, and countries!
+      , to save your visited states, counties, and countries!
     </p>
   );
 }

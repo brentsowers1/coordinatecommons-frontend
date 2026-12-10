@@ -58,8 +58,8 @@ function DisabledShareLink({ placeCategory }) {
 }
 
 /**
- * One category's row. Totals are static (see placeCategories.js), so only
- * the visited places are loaded.
+ * One category's row. Totals come from the boundary catalogs (see
+ * placeCategories.js), so only the visited places are loaded.
  */
 function CategorySummary({
   definition,
@@ -159,8 +159,8 @@ function CategorySummary({
 const MemoizedCategorySummary = React.memo(CategorySummary);
 
 /**
- * Visited counties by state. A county ID's first two digits identify its
- * state and the per-state totals are static, so no county geometry is loaded.
+ * Visited counties by state. Each county's state and the per-state totals
+ * come from the county catalog, so no county geometry is loaded.
  */
 function CountyStateBreakdown({ status, visitedPlaceIds }) {
   if (status === 'loading') {
@@ -215,12 +215,10 @@ export function MyPage({
   const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   const usStateLoader = useVisitedPlacesLoader('us-state');
   const usCountyLoader = useVisitedPlacesLoader('us-county');
-  const canadaStateLoader = useVisitedPlacesLoader('canada-state');
   const countryLoader = useVisitedPlacesLoader('country');
   const loadStatusByCategory = {
     'us-state': usStateLoader.status,
     'us-county': usCountyLoader.status,
-    'canada-state': canadaStateLoader.status,
     country: countryLoader.status,
   };
 

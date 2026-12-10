@@ -66,7 +66,7 @@ describe('partitionPlaceBoundariesByVisited', () => {
   });
 
   test('returns two empty arrays for an empty placeBoundaries input', () => {
-    const { visited, notVisited } = partitionPlaceBoundariesByVisited([], { CA: true });
+    const { visited, notVisited } = partitionPlaceBoundariesByVisited([], { '06': true });
 
     expect(visited).toEqual([]);
     expect(notVisited).toEqual([]);

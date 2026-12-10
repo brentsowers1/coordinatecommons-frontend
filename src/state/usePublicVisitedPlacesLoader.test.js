@@ -13,7 +13,7 @@ describe('usePublicVisitedPlacesLoader', () => {
   });
 
   it('loads and shapes the link owner places', async () => {
-    listPublicVisitedPlaces.mockResolvedValue(['CA', 'NV']);
+    listPublicVisitedPlaces.mockResolvedValue(['06', '32']);
 
     const { result } = renderHook(() =>
       usePublicVisitedPlacesLoader('alice', 'us-state')
@@ -21,7 +21,7 @@ describe('usePublicVisitedPlacesLoader', () => {
 
     expect(result.current.status).toBe('loading');
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    expect(result.current.visitedPlaceIds).toEqual({ CA: true, NV: true });
+    expect(result.current.visitedPlaceIds).toEqual({ '06': true, '32': true });
     expect(listPublicVisitedPlaces).toHaveBeenCalledWith(
       'alice',
       'us-state'
@@ -41,7 +41,7 @@ describe('usePublicVisitedPlacesLoader', () => {
   it('reports errors and retries the same public request', async () => {
     listPublicVisitedPlaces
       .mockRejectedValueOnce(new Error('network'))
-      .mockResolvedValueOnce(['FR']);
+      .mockResolvedValueOnce(['FRA']);
 
     const { result } = renderHook(() =>
       usePublicVisitedPlacesLoader('alice', 'country')
@@ -51,7 +51,7 @@ describe('usePublicVisitedPlacesLoader', () => {
     act(() => result.current.retry());
     await waitFor(() => expect(result.current.status).toBe('ready'));
 
-    expect(result.current.visitedPlaceIds).toEqual({ FR: true });
+    expect(result.current.visitedPlaceIds).toEqual({ FRA: true });
     expect(listPublicVisitedPlaces).toHaveBeenCalledTimes(2);
   });
 });

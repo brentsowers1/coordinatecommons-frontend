@@ -2,7 +2,7 @@
 // PlaceInfoPanel; this only looks up the targeted place.
 
 /**
- * @typedef {import('../data/placeBoundaries').PlaceBoundary} Region
+ * @typedef {{ placeId: string, name: string }} Region
  *
  * @typedef {{ placeId: null }} InfoPanelPlaceholderContent
  * @typedef {{ placeId: string, name: string, visited: boolean }} InfoPanelTargetedContent

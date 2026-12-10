@@ -18,7 +18,7 @@ import { signOutCurrentUser } from '../services/authenticationService';
 jest.mock('../services/authenticationService', () => ({ signOutCurrentUser: jest.fn() }));
 
 const ALICE = { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 3600000 };
-const US_STATE_CA = { ...emptyPlaceIdsByCategory(), 'us-state': { CA: true } };
+const US_STATE_CA = { ...emptyPlaceIdsByCategory(), 'us-state': { '06': true } };
 
 function useAllState() {
   const [session, setSession] = useSession();
@@ -36,7 +36,7 @@ function useAllState() {
       setVisited(US_STATE_CA);
       setLoadStatus({ 'us-state': 'ready' });
       setPending(US_STATE_CA);
-      setNotice({ placeCategory: 'us-state', placeId: 'CA' });
+      setNotice({ placeCategory: 'us-state', placeId: '06' });
       setToast({ kind: 'FAILURE' });
       setTransferNotice({ transferred: 1, failed: 0 });
       setSignOutReason(seededReason);
@@ -72,7 +72,7 @@ describe('useSessionActions', () => {
   });
 
   it('endSession signs out of Cognito and shows the marks saved in this browser again', () => {
-    setGuestPlaceVisited('us-state', 'NV', true);
+    setGuestPlaceVisited('us-state', '32', true);
     const { result } = renderHook(useAllState);
     act(() => result.current.seed({ session: ALICE }));
     const generation = getSessionGeneration();
@@ -82,7 +82,7 @@ describe('useSessionActions', () => {
     expect(signOutCurrentUser).toHaveBeenCalledTimes(1);
     expect(result.current.state).toEqual({
       session: null,
-      visited: { ...emptyPlaceIdsByCategory(), 'us-state': { NV: true } },
+      visited: { ...emptyPlaceIdsByCategory(), 'us-state': { '32': true } },
       loadStatus: {},
       pending: emptyPlaceIdsByCategory(),
       notice: null,

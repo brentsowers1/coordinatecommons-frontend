@@ -90,7 +90,7 @@ describe('TopNav', () => {
     expect(onNavigateToMyPage).toHaveBeenCalledTimes(1);
   });
 
-  it('renders Counties, States, and Countries as direct map links, but no Canadian Provinces link', () => {
+  it('renders Counties, States, and Countries as direct map links', () => {
     setUpSharedState();
     renderTopNav(<TopNav onRequestLogin={jest.fn()} />);
 
@@ -100,7 +100,6 @@ describe('TopNav', () => {
     expect(screen.getByTestId('nav-us-state-link')).toHaveTextContent('States');
     expect(screen.getByTestId('nav-country-link')).toHaveAttribute('href', '/countries');
     expect(screen.getByTestId('nav-country-link')).toHaveTextContent('Countries');
-    expect(screen.queryByText('Canadian Provinces')).not.toBeInTheDocument();
     expect(screen.queryByText('My Places')).not.toBeInTheDocument();
   });
 
@@ -156,7 +155,7 @@ describe('TopNav', () => {
   it('shows Log out for a session and clears its data when clicked', () => {
     setUpSharedState({
       session: { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 },
-      visitedStateIds: { CA: true },
+      visitedStateIds: { '06': true },
     });
     renderTopNav(
       <>
@@ -176,10 +175,10 @@ describe('TopNav', () => {
   });
 
   it('shows the visitor\'s locally saved marks again after logging out', () => {
-    setGuestPlaceVisited('us-state', 'NV', true);
+    setGuestPlaceVisited('us-state', '32', true);
     setUpSharedState({
       session: { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 },
-      visitedStateIds: { CA: true },
+      visitedStateIds: { '06': true },
     });
     renderTopNav(
       <>
@@ -191,7 +190,7 @@ describe('TopNav', () => {
     fireEvent.click(screen.getByTestId('nav-logout-link'));
 
     expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe(
-      JSON.stringify({ NV: true })
+      JSON.stringify({ '32': true })
     );
   });
 });

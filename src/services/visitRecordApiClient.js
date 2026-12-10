@@ -103,7 +103,7 @@ function placeIdsFromVisitList(body) {
  *
  * @param {object|null} session
  * @param {string} placeCategory
- * @returns {Promise<string[]>} e.g. `['AZ', 'CA']`; `[]` when signed out.
+ * @returns {Promise<string[]>} e.g. `['04', '06']`; `[]` when signed out.
  */
 export async function listVisitedPlaces(session, placeCategory) {
   if (!session) {

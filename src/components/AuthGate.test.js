@@ -171,13 +171,13 @@ describe('AuthGate', () => {
     window.history.replaceState(
       {},
       '',
-      '/places/alice/canada-state'
+      '/places/alice/us-county'
     );
 
     render(<AuthGate />);
 
     expect(screen.getByTestId('mock-public-places-page')).toHaveTextContent(
-      'alice:canada-state'
+      'alice:us-county'
     );
     expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
 
@@ -231,9 +231,8 @@ describe('AuthGate', () => {
             data-testid="seed-guest-marks"
             onClick={() =>
               setVisitedPlaceIdsByCategory({
-                'us-state': { CA: true },
+                'us-state': { '06': true },
                 'us-county': {},
-                'canada-state': {},
                 country: {},
               })
             }
@@ -249,7 +248,7 @@ describe('AuthGate', () => {
     // before the restored session arrives.
     render(<VisitedProbe />);
     fireEvent.click(screen.getByTestId('seed-guest-marks'));
-    expect(screen.getByTestId('visited-probe').textContent).toBe('{"CA":true}');
+    expect(screen.getByTestId('visited-probe').textContent).toBe('{"06":true}');
 
     await act(async () => {
       render(

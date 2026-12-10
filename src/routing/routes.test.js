@@ -5,7 +5,6 @@ describe('map category routes', () => {
     ['/states', 'us-state'],
     ['/counties', 'us-county'],
     ['/countries', 'country'],
-    ['/canadian-provinces', 'canada-state'],
   ])('parses %s as the %s map category', (pathname, placeCategory) => {
     expect(parsePath(pathname)).toEqual({ page: 'map', placeCategory, pathname });
   });
@@ -14,19 +13,19 @@ describe('map category routes', () => {
     ['us-state', '/states'],
     ['us-county', '/counties'],
     ['country', '/countries'],
-    ['canada-state', '/canadian-provinces'],
   ])('creates the canonical %s URL', (placeCategory, pathname) => {
     expect(pathForRoute({ page: 'map', placeCategory })).toBe(pathname);
   });
 
   it('keeps the root URL as the default map route', () => {
     expect(parsePath('/')).toEqual({ page: 'map', pathname: '/' });
+    expect(parsePath('/canadian-provinces')).toEqual({ page: 'map', pathname: '/' });
     expect(pathForRoute({ page: 'map' })).toBe('/');
   });
 });
 
 describe('shared places routes', () => {
-  it.each(['us-state', 'us-county', 'canada-state', 'country'])(
+  it.each(['us-state', 'us-county', 'country'])(
     'round-trips a public username and %s category',
     (placeCategory) => {
       const route = {

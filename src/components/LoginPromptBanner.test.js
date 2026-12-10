@@ -32,7 +32,7 @@ describe('LoginPromptBanner', () => {
       render(<LoginPromptBanner />);
 
       expect(screen.getByTestId('login-prompt-banner')).toHaveTextContent(
-        'Log in, or sign up for an account, to save your visited states, counties, provinces, and countries!'
+        'Log in, or sign up for an account, to save your visited states, counties, and countries!'
       );
     }
   );

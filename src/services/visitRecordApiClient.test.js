@@ -55,14 +55,14 @@ describe('visitRecordApiClient', () => {
       return Promise.resolve({
         ok: true,
         status: 200,
-        json: () => Promise.resolve({ placesVisited: [{ Id: 'CA' }, { Id: 'NV' }] }),
+        json: () => Promise.resolve({ placesVisited: [{ Id: '06' }, { Id: '32' }] }),
       });
     });
     global.fetch = fetchSpy;
 
     await expect(
       listPublicVisitedPlaces('owner/name with spaces', 'us-state')
-    ).resolves.toEqual(['CA', 'NV']);
+    ).resolves.toEqual(['06', '32']);
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     const [attributesUrl, attributesInit] = fetchSpy.mock.calls[0];
@@ -104,7 +104,7 @@ describe('visitRecordApiClient', () => {
     const fetchSpy = jest.fn();
     global.fetch = fetchSpy;
 
-    await expect(saveVisitedPlace(null, 'us-state', 'CA', true)).resolves.toBeUndefined();
+    await expect(saveVisitedPlace(null, 'us-state', '06', true)).resolves.toBeUndefined();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -182,7 +182,7 @@ describe('visitRecordApiClient', () => {
     getAuthorizationToken.mockRejectedValueOnce({ kind: 'AUTH_ERROR' });
     global.fetch = jest.fn();
 
-    await expect(saveVisitedPlace(session, 'us-state', 'CA', true)).rejects.toEqual({
+    await expect(saveVisitedPlace(session, 'us-state', '06', true)).rejects.toEqual({
       kind: 'AUTH_ERROR',
     });
     expect(global.fetch).not.toHaveBeenCalled();
@@ -206,16 +206,16 @@ describe('visitRecordApiClient', () => {
       const saveFetchSpy = jest.fn().mockResolvedValue({
         ok: true,
         status: 200,
-        json: () => Promise.resolve({ username: 'alice', placeId: 'CA', visited: true }),
+        json: () => Promise.resolve({ username: 'alice', placeId: '06', visited: true }),
       });
       global.fetch = saveFetchSpy;
-      await saveVisitedPlace(session, placeCategory, 'CA', true);
+      await saveVisitedPlace(session, placeCategory, '06', true);
       const [saveUrl, saveInit] = saveFetchSpy.mock.calls[0];
       expect(saveUrl).toMatch(/\/visit$/);
       expect(saveUrl).not.toContain('?');
       expect(saveInit.method).toBe('POST');
       expect(saveInit.headers['Content-Type']).toBe('application/json');
-      expect(JSON.parse(saveInit.body)).toEqual({ placeId: 'CA', placeType: placeCategory, visited: true });
+      expect(JSON.parse(saveInit.body)).toEqual({ placeId: '06', placeType: placeCategory, visited: true });
     }
   );
 
@@ -223,7 +223,7 @@ describe('visitRecordApiClient', () => {
     const session = { username: 'alice', accessToken: 'token-123', expiresAt: Date.now() + 100000 };
     const operations = [
       () => listVisitedPlaces(session, 'us-state'),
-      () => saveVisitedPlace(session, 'us-state', 'CA', true),
+      () => saveVisitedPlace(session, 'us-state', '06', true),
     ];
 
     afterEach(() => {

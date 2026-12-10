@@ -2,15 +2,15 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 
 let mockSession = null;
 
-// The shared visited store. 'ZZ' is not a US state, so it is not counted.
+// The shared visited store. 'CA' is an old-style state ID that is not in the
+// catalog, so it is not counted.
 jest.mock('../state/sharedState', () => ({
   useSession: () => [mockSession],
   useSignOutReason: () => [null],
   useVisitedPlaceIdsByCategory: () => [
     {
-      'us-state': { CA: true, ZZ: true },
+      'us-state': { '06': true, CA: true },
       'us-county': { '06075': true },
-      'canada-state': {},
       country: {},
     },
   ],
@@ -49,7 +49,7 @@ describe('MyPage for a signed-out visitor', () => {
     render(<MyPage onRequestLogin={onRequestLogin} onRequestSignUp={onRequestSignUp} />);
 
     expect(screen.getByTestId('login-prompt-banner')).toHaveTextContent(
-      'to save your visited states, counties, provinces, and countries'
+      'to save your visited states, counties, and countries'
     );
     fireEvent.click(screen.getByTestId('login-prompt-login-link'));
     fireEvent.click(screen.getByTestId('login-prompt-signup-link'));
@@ -57,7 +57,7 @@ describe('MyPage for a signed-out visitor', () => {
     expect(onRequestSignUp).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['us-state', 'us-county', 'canada-state', 'country'])(
+  it.each(['us-state', 'us-county', 'country'])(
     'shows a greyed-out, non-clickable Share Link for the %s row',
     (placeCategory) => {
       render(<MyPage />);
@@ -116,7 +116,7 @@ describe('MyPage for a signed-in user', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it.each(['us-state', 'us-county', 'canada-state', 'country'])(
+  it.each(['us-state', 'us-county', 'country'])(
     'shows separate View and Share Link controls for the %s row',
     (placeCategory) => {
       render(<MyPage />);
@@ -132,7 +132,7 @@ describe('MyPage for a signed-in user', () => {
     }
   );
 
-  it.each(['us-state', 'us-county', 'canada-state', 'country'])(
+  it.each(['us-state', 'us-county', 'country'])(
     'copies the public %s URL and confirms the copy',
     async (placeCategory) => {
       const writeText = jest.fn().mockResolvedValue(undefined);
@@ -168,10 +168,9 @@ describe('MyPage counts', () => {
   it.each([
     ['us-state', '1', '51', '2.0%'],
     ['us-county', '1', '3144', '<0.1%'],
-    ['canada-state', '0', '13', '0.0%'],
-    ['country', '0', '242', '0.0%'],
+    ['country', '0', '245', '0.0%'],
   ])(
-    'shows visited, static total and percent for the %s row without fetching boundaries',
+    'shows visited, catalog total and percent for the %s row without fetching boundaries',
     (placeCategory, visited, total, percent) => {
       render(<MyPage />);
 
@@ -200,12 +199,12 @@ describe('MyPage counts', () => {
   it('breaks county totals down by state', () => {
     render(<MyPage />);
 
-    const california = screen.getByTestId('my-page-county-state-row-CA');
+    const california = screen.getByTestId('my-page-county-state-row-06');
     const cellTexts = (row) => within(row).getAllByRole('cell').map((cell) => cell.textContent);
     expect(california).toHaveTextContent('California');
     expect(cellTexts(california)).toEqual(['1', '58', '1.7%']);
 
-    const texas = screen.getByTestId('my-page-county-state-row-TX');
+    const texas = screen.getByTestId('my-page-county-state-row-48');
     expect(cellTexts(texas)).toEqual(['0', '254', '0.0%']);
   });
 });

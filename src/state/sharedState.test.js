@@ -8,7 +8,7 @@ import {
   useToastError,
 } from './sharedState';
 
-const EMPTY_BY_CATEGORY = { 'us-state': {}, 'us-county': {}, 'canada-state': {}, country: {} };
+const EMPTY_BY_CATEGORY = { 'us-state': {}, 'us-county': {}, country: {} };
 
 describe('sharedState hooks', () => {
   test('default values', () => {

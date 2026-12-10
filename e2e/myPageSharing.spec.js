@@ -32,19 +32,18 @@ const {
   assertSharedLinkLookupWorks,
   navigateWithinApp,
 } = require('./mapHelpers');
-const { trackCountyResponses, waitForCountyResponse } = require('./countyMapHelpers');
+const { trackBoundaryResponses, waitForBoundaries } = require('./boundaryMapHelpers');
 
 // Labels as shown in the shared page's heading (PublicPlacesPage.jsx).
 const CATEGORIES = [
   { placeCategory: 'us-state', label: 'US States' },
   { placeCategory: 'us-county', label: 'US Counties' },
-  { placeCategory: 'canada-state', label: 'Canadian Provinces' },
   { placeCategory: 'country', label: 'Countries' },
 ];
 
 // See toggleVisitedStatePersists.spec.js for why Texas: its centroid sits
-// well inside its own polygon.
-const TEXAS = { name: 'Texas', id: 'TX', latLng: { lat: 31.0, lng: -99.0 } };
+// well inside its own polygon. Its place ID is its state FIPS code.
+const TEXAS = { name: 'Texas', id: '48', latLng: { lat: 31.0, lng: -99.0 } };
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -141,9 +140,11 @@ test.describe('My Page sharing, signed in', () => {
     // say so up front instead of timing out later.
     await assertSharedLinkLookupWorks(request, username);
 
+    const tracker = trackBoundaryResponses(page);
     await page.goto('/');
     await waitForMapReady(page);
     await logIn(page, username, password);
+    await waitForBoundaries(page, tracker, 'us-state');
 
     // Guarantee at least one known visited place, so the shared list cannot
     // match by both being empty.
@@ -160,7 +161,7 @@ test.describe('My Page sharing, signed in', () => {
       const guestContext = await browser.newContext({ baseURL });
       try {
         const guestPage = await guestContext.newPage();
-        const guestEntries = trackCountyResponses(guestPage);
+        const guestTracker = trackBoundaryResponses(guestPage);
         const guestWrites = [];
         guestPage.on('request', (request) => {
           if (request.method() !== 'GET' && request.url().includes('/visit')) {
@@ -204,15 +205,12 @@ test.describe('My Page sharing, signed in', () => {
           await expect(guestPage.getByTestId('nav-logout-link')).toHaveCount(0);
           await expect(guestPage.getByTestId('login-prompt-banner')).toHaveCount(0);
           await expect(guestPage.getByTestId('visited-states-load-error')).not.toBeVisible();
+          await waitForBoundaries(guestPage, guestTracker, placeCategory);
 
-          if (placeCategory === 'us-county') {
-            // County lists only show the counties in the current map area
-            // (at most 50 per list), so compare against My Page's count
-            // only for the static categories. Here, confirm the county map
-            // itself loaded for the shared view.
-            await waitForCountyResponse(guestEntries, 'quality-5');
-            await expect(guestPage.getByTestId('county-boundaries-load-error')).not.toBeVisible();
-          } else {
+          // County lists only show the counties in the current map area (at
+          // most 50 per list), so compare against My Page's count only for
+          // the categories that list every place.
+          if (placeCategory !== 'us-county') {
             await expect(guestPage.locator('[data-testid^="visited-state-item-"]')).toHaveCount(
               counts[placeCategory],
               { timeout: 10_000 }
@@ -223,6 +221,7 @@ test.describe('My Page sharing, signed in', () => {
         // --- US states in detail: the specific, known place ---------------
         await navigateWithinApp(guestPage, sharedPath(username, 'us-state'));
         await waitForMapReady(guestPage);
+        await waitForBoundaries(guestPage, guestTracker, 'us-state');
         await expect(guestPage.getByTestId(`visited-state-item-${TEXAS.id}`)).toBeVisible({ timeout: 10_000 });
         await expect(guestPage.getByTestId(`not-visited-state-item-${TEXAS.id}`)).not.toBeVisible();
 
@@ -254,6 +253,7 @@ test.describe('My Page sharing, signed in', () => {
       // Put the account back the way it was found.
       if (changedTexas) {
         await openHome(page);
+        await waitForBoundaries(page, tracker, 'us-state');
         await setTexasVisited(page, false);
       }
     }

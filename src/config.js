@@ -6,9 +6,11 @@
 export const config = {
   visitRecordApiBaseUrl:
     process.env.VISIT_RECORD_API_BASE_URL || 'https://api.example.com/prod',
-  countyBoundariesApiUrl:
-    process.env.COUNTY_BOUNDARIES_API_URL ||
-    'https://re6wjp0g60.execute-api.us-east-1.amazonaws.com/backend/county-boundaries',
+  // The backend stack's PlaceBoundariesEndpoint output. Requests append
+  // `/<placeCategory>`.
+  placeBoundariesApiUrl:
+    process.env.PLACE_BOUNDARIES_API_URL ||
+    'https://re6wjp0g60.execute-api.us-east-1.amazonaws.com/backend/place-boundaries',
   googleMaps: {
     apiKey: process.env.GOOGLE_MAPS_API_KEY || '',
   },

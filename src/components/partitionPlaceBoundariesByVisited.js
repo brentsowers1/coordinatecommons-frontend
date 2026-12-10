@@ -3,9 +3,9 @@
  * A place is visited when its `placeId` is an own key of `visitedPlaceIds`.
  * Each list is sorted by name.
  *
- * @param {import('../data/placeBoundaries').PlaceBoundary[]} placeBoundaries
+ * @param {Array<{ placeId: string, name: string }>} placeBoundaries
  * @param {Object.<string, boolean>} visitedPlaceIds
- * @returns {{ visited: import('../data/placeBoundaries').PlaceBoundary[], notVisited: import('../data/placeBoundaries').PlaceBoundary[] }}
+ * @returns {{ visited: Array<{ placeId: string, name: string }>, notVisited: Array<{ placeId: string, name: string }> }}
  */
 function partitionPlaceBoundaries(placeBoundaries, visitedPlaceIds, sortResults) {
   const visited = [];

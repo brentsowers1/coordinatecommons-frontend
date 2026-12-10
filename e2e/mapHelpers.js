@@ -313,7 +313,7 @@ async function logIn(page, username, password, { reusePersistedSession = false }
  * em dash while the category loaders are running, so wait for digits.
  *
  * @param {import('@playwright/test').Page} page
- * @param {'us-state' | 'us-county' | 'canada-state' | 'country'} placeCategory
+ * @param {'us-state' | 'us-county' | 'country'} placeCategory
  * @returns {Promise<number>}
  */
 async function readMyPageVisitedCount(page, placeCategory) {

@@ -1,6 +1,6 @@
 # Coordinate Commons
 
-Coordinate Commons is a React single-page application for tracking places a person has visited. It displays interactive Google Maps boundaries for US states, Canadian provinces, and countries. Visitors can explore and mark places locally; signed-in users can save their visited-place records through the Coordinate Commons API and view totals on their My Page.
+Coordinate Commons is a React single-page application for tracking places a person has visited. It displays interactive Google Maps boundaries for US counties, US states, and countries. Visitors can explore and mark places locally; signed-in users can save their visited-place records through the Coordinate Commons API and view totals on their My Page.
 
 This is served up at https://coordinatecommons.com/app. 
 
@@ -33,6 +33,7 @@ This is the second version of the app - vibe coded with a combination of Claude 
    | Variable | Purpose |
    | --- | --- |
    | `VISIT_RECORD_API_BASE_URL` | Base URL for the Visit Record API. |
+   | `PLACE_BOUNDARIES_API_URL` | Place-boundaries endpoint: the backend stack's `PlaceBoundariesEndpoint` output. |
    | `GOOGLE_MAPS_API_KEY` | Google Maps JavaScript API key. |
    | `COGNITO_USER_POOL_ID` | AWS Cognito user pool ID. |
    | `COGNITO_CLIENT_ID` | AWS Cognito app client ID. |
@@ -61,7 +62,7 @@ This is the second version of the app - vibe coded with a combination of Claude 
 
 ## End-to-end testing
 
-The Playwright tests are real integration tests. They load the live Google Maps JavaScript API, the county boundary API and the Visit Record API, and sign in through Cognito. They mark and unmark real visited states and counties for the test account. Use a dedicated test account, not a personal account.
+The Playwright tests are real integration tests. They load the live Google Maps JavaScript API, the place-boundaries API and the Visit Record API, and sign in through Cognito. They mark and unmark real visited states and counties for the test account. Use a dedicated test account, not a personal account.
 
 | Spec | Covers | Needs credentials |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
-// End-to-end tests for the US county map, against the REAL county-boundary
+// End-to-end tests for the US county map, against the REAL place-boundaries
 // API, REAL Google Maps and (for the second describe block) the REAL
 // Visit_Record_API and Cognito user pool. The county counterpart of
 // toggleVisitedStatePersists.spec.js.
@@ -8,11 +8,11 @@
 // 1. "county borders while zooming and panning" needs NO credentials. A
 //    signed-out visitor can open the county editor (`/places/my/us-county`)
 //    and mark counties locally, so this block runs the whole map-behavior
-//    surface: it zooms through several quality buckets, pans beyond the
+//    surface: it zooms through several boundary tiers, pans beyond the
 //    API's buffered coverage, stops at the zoom-5 minimum, and after each
 //    step compares what is painted on the real map against the API's own
-//    geometry (see countyMapHelpers.js): the thin county borders and the
-//    thick state outline must lie where the API says they do, hovering must
+//    geometry (see boundaryMapHelpers.js): the thin county borders and the
+//    thick state borders must lie where the API says they do, hovering must
 //    name the county the API says is under the cursor, and a marked county
 //    must stay colored across refetches.
 //
@@ -22,7 +22,7 @@
 //    signed-out view of the shared link. It mutates real data for that
 //    account, so use a dedicated test account.
 //
-// The county API only accepts the origins in the backend's AllowedOrigins
+// The boundary API only accepts the origins in the backend's AllowedOrigins
 // parameter, which is why playwright.config.js serves the app on
 // http://localhost:5173.
 
@@ -45,26 +45,26 @@ const {
   navigateWithinApp,
 } = require('./mapHelpers');
 const {
-  countyQualityBucketForZoom,
-  trackCountyResponses,
-  loadedResponsesForBucket,
-  waitForCountyResponse,
-  findCountyAt,
+  countyDisplayName,
+  trackBoundaryResponses,
+  loadedResponses,
+  waitForBoundaries,
+  findPlaceAt,
   dragMap,
   zoomMapTo,
   expectCountyBordersPainted,
-} = require('./countyMapHelpers');
+} = require('./boundaryMapHelpers');
 
 // Smith County, Kansas (GEOID 20183). It is the county under the center of
 // the county map's initial view (src/components/MapView.jsx's
-// COUNTY_INITIAL_CENTER, 39.8283, -98.5795), so zooming in at the map
+// MINIMUM_ZOOM_CENTER, 39.8283, -98.5795), so zooming in at the map
 // center keeps it on screen. It is large and rectangular, and the
 // Kansas/Nebraska state line runs along its northern edge, so the thick
-// state outline is in view at every zoom used here.
+// state border is in view at every zoom used here.
 const TARGET_COUNTY = {
   placeId: '20183',
   displayName: 'Smith County, KS',
-  stateId: 'KS',
+  stateId: '20',
   latLng: { lat: 39.78, lng: -98.78 },
 };
 const WORKING_ZOOM = 9;
@@ -91,22 +91,21 @@ async function targetCountyPosition(page) {
 
 /**
  * Zooms the current county map to `zoom` around its center, then waits for
- * the county data of that zoom's quality bucket.
+ * the county boundaries of that zoom.
  */
-async function zoomCountyMapTo(page, entries, zoom) {
+async function zoomCountyMapTo(page, tracker, zoom) {
   await zoomMapTo(page, zoom, await mapCenter(page));
-  await waitForCountyResponse(entries, countyQualityBucketForZoom(zoom));
+  await waitForBoundaries(page, tracker, 'us-county');
 }
 
 /**
  * After a county map is (re)created the app moves it to zoom 5 over the
  * United States; waits for that, then zooms to `WORKING_ZOOM`.
  */
-async function settleCountyMapAtWorkingZoom(page, entries) {
+async function settleCountyMapAtWorkingZoom(page, tracker) {
   await waitForMapView(page, (view) => view.zoom >= 5, 'at least the county minimum zoom');
-  await waitForCountyResponse(entries, 'quality-5');
-  await zoomCountyMapTo(page, entries, WORKING_ZOOM);
-  await expect(page.getByTestId('county-boundaries-loading')).not.toBeVisible({ timeout: 20_000 });
+  await waitForBoundaries(page, tracker, 'us-county');
+  await zoomCountyMapTo(page, tracker, WORKING_ZOOM);
 }
 
 /**
@@ -115,23 +114,22 @@ async function settleCountyMapAtWorkingZoom(page, entries) {
  * This ties what Google hit-tests on the Data layer to what the API returned
  * for the current view, so a stale or misplaced layer fails here.
  */
-async function expectHoverMatchesApi(page, entries, { dx = 0, dy = 0 } = {}) {
+async function expectHoverMatchesApi(page, tracker, { dx = 0, dy = 0 } = {}) {
   const view = await readMapView(page);
   const center = await mapCenter(page);
   const position = { x: center.x + dx, y: center.y + dy };
   const latLng = await pagePositionToLatLng(page, position, view);
-  const bucket = countyQualityBucketForZoom(view.zoom);
 
   let feature;
   await expect
     .poll(
       async () => {
-        feature = findCountyAt(await loadedResponsesForBucket(entries, bucket), latLng);
+        feature = findPlaceAt(await loadedResponses(tracker, 'us-county', view.zoom), latLng);
         return feature !== undefined;
       },
       {
         timeout: 20_000,
-        message: `API geometry for ${bucket} to cover ${latLng.lat.toFixed(4)},${latLng.lng.toFixed(4)}`,
+        message: `API geometry for zoom ${view.zoom} to cover ${latLng.lat.toFixed(4)},${latLng.lng.toFixed(4)}`,
       }
     )
     .toBe(true);
@@ -139,14 +137,16 @@ async function expectHoverMatchesApi(page, entries, { dx = 0, dy = 0 } = {}) {
   await page.mouse.move(position.x - 4, position.y - 4);
   await page.mouse.move(position.x, position.y);
   await expect(page.getByTestId('state-info-panel-content')).toHaveText(
-    new RegExp(`^${escapeRegExp(feature.properties.name)}, [A-Z]{2} \u2014 (Visited|Not visited)$`),
+    new RegExp(
+      `^${escapeRegExp(countyDisplayName(feature.properties.placeId))} \u2014 (Visited|Not visited)$`
+    ),
     { timeout: 10_000 }
   );
 }
 
 /**
  * Asserts where the target county appears in the visited/not-visited lists
- * below the map. Each county list is capped at 50 entries and a county map
+ * below the map. Each county list is capped at 50 tracker and a county map
  * area holds thousands of unvisited counties, so the not-visited list may
  * legitimately omit the target. The reliable signals are: a visited county
  * is in the (short) visited list, and an unvisited county never is.
@@ -163,30 +163,31 @@ async function expectCountyListsShow(page, visited) {
 test.describe('county borders while zooming and panning', () => {
   test('borders, hover and marks stay correct across zoom, pan and the minimum zoom', async ({ page }) => {
     test.setTimeout(90_000);
-    const entries = trackCountyResponses(page);
+    const tracker = trackBoundaryResponses(page);
 
     await page.goto('/');
     await waitForMapReady(page);
+    await waitForBoundaries(page, tracker, 'us-state');
     // Signed out, the county map is reached through its editor URL.
     await navigateWithinApp(page, '/places/my/us-county');
     await waitForMapReady(page);
 
     // --- Initial view: zoom 5 over the contiguous United States ---------
     await waitForMapView(page, (view) => view.zoom === 5, 'the initial county zoom of 5');
-    await waitForCountyResponse(entries, 'quality-5');
-    await expect(page.getByTestId('county-zoom-prompt')).not.toBeVisible();
-    await expectCountyBordersPainted(page, entries, { label: 'at zoom 5' });
-    await expectHoverMatchesApi(page, entries);
+    await waitForBoundaries(page, tracker, 'us-county');
+    await expect(page.getByTestId('boundaries-zoom-prompt')).not.toBeVisible();
+    await expectCountyBordersPainted(page, tracker, { label: 'at zoom 5' });
+    await expectHoverMatchesApi(page, tracker);
 
-    // --- Zoom in through three quality buckets --------------------------
-    // 6 stays in quality-5 (the existing data still covers the smaller
-    // view); 7 and 9 need new, more detailed data from the API.
+    // --- Zoom in through three boundary tiers ---------------------------
+    // 6 stays in the zoom 5-6 tier (the existing data still covers the
+    // smaller view); 7 and 9 need new, more detailed data from the API.
     for (const zoom of [6, 7]) {
-      await zoomCountyMapTo(page, entries, zoom);
-      await expectCountyBordersPainted(page, entries, { label: `at zoom ${zoom}` });
-      await expectHoverMatchesApi(page, entries);
+      await zoomCountyMapTo(page, tracker, zoom);
+      await expectCountyBordersPainted(page, tracker, { label: `at zoom ${zoom}` });
+      await expectHoverMatchesApi(page, tracker);
     }
-    await expectHoverMatchesApi(page, entries, { dx: 250, dy: 120 });
+    await expectHoverMatchesApi(page, tracker, { dx: 250, dy: 120 });
 
     // --- Mark a county locally, then make sure the mark survives -------
     // the map refetching more detailed geometry for it.
@@ -196,17 +197,18 @@ test.describe('county borders while zooming and panning', () => {
     await expectCountyListsShow(page, true);
     await expectPolygonColor(page, targetAtZoom7, VISITED_FILL_COLOR);
 
-    await zoomCountyMapTo(page, entries, WORKING_ZOOM);
-    await expectCountyBordersPainted(page, entries, { label: `at zoom ${WORKING_ZOOM}` });
+    await zoomCountyMapTo(page, tracker, WORKING_ZOOM);
+    await expectCountyBordersPainted(page, tracker, { label: `at zoom ${WORKING_ZOOM}` });
     await expectPolygonColor(page, await targetCountyPosition(page), VISITED_FILL_COLOR);
 
     // --- Pan far beyond the API's buffered coverage ----------------------
     // Back out to zoom 7 so that three long drags (about 16 degrees of
     // longitude) end over the eastern United States, well past what the
     // first response covered, which forces new requests.
-    await zoomCountyMapTo(page, entries, 7);
+    await zoomCountyMapTo(page, tracker, 7);
     const viewBeforePan = await readMapView(page);
-    const responsesBeforePan = entries.filter((entry) => entry.status === 200).length;
+    const successfulResponses = () => tracker.entries.filter((entry) => entry.status === 200).length;
+    const responsesBeforePan = successfulResponses();
     for (let drag = 0; drag < 3; drag += 1) {
       await dragMap(page, -500, 0);
       await page.waitForTimeout(500);
@@ -218,14 +220,15 @@ test.describe('county borders while zooming and panning', () => {
     );
     expect(viewAfterPan.zoom).toBe(7);
     await expect
-      .poll(() => entries.filter((entry) => entry.status === 200).length, {
+      .poll(successfulResponses, {
         timeout: 20_000,
         message: 'panning beyond the cached coverage to request new county data',
       })
       .toBeGreaterThan(responsesBeforePan);
-    await expectCountyBordersPainted(page, entries, { label: 'after panning east' });
-    await expectHoverMatchesApi(page, entries);
-    await expectHoverMatchesApi(page, entries, { dx: -300, dy: 100 });
+    await waitForBoundaries(page, tracker, 'us-county');
+    await expectCountyBordersPainted(page, tracker, { label: 'after panning east' });
+    await expectHoverMatchesApi(page, tracker);
+    await expectHoverMatchesApi(page, tracker, { dx: -300, dy: 100 });
 
     // --- Pan back: the marked county is drawn again, still marked --------
     for (let drag = 0; drag < 3; drag += 1) {
@@ -237,7 +240,7 @@ test.describe('county borders while zooming and panning', () => {
       (view) => Math.abs(view.lng - viewBeforePan.lng) < 0.5,
       'panned back to the start'
     );
-    await expectCountyBordersPainted(page, entries, { label: 'after panning back' });
+    await expectCountyBordersPainted(page, tracker, { label: 'after panning back' });
     await expectPolygonColor(page, await targetCountyPosition(page), VISITED_FILL_COLOR);
 
     // --- Unmark; the fill returns to the unvisited color ------------------
@@ -258,14 +261,14 @@ test.describe('county borders while zooming and panning', () => {
       await page.waitForTimeout(700);
     }
     expect((await readMapView(page)).zoom).toBe(5);
-    await expect(page.getByTestId('county-zoom-prompt')).not.toBeVisible();
-    await expectCountyBordersPainted(page, entries, { label: 'after trying to zoom out below 5' });
+    await expect(page.getByTestId('boundaries-zoom-prompt')).not.toBeVisible();
+    await expectCountyBordersPainted(page, tracker, { label: 'after trying to zoom out below 5' });
 
     // --- Every request the app made was answered successfully -------------
-    const statuses = entries.map((entry) => entry.status);
+    const statuses = tracker.entries.map((entry) => entry.status);
     expect(statuses.length).toBeGreaterThan(4);
     expect(statuses.filter((status) => status !== 200)).toEqual([]);
-    await expect(page.getByTestId('county-boundaries-load-error')).not.toBeVisible();
+    await expect(page.getByTestId('boundaries-load-error')).not.toBeVisible();
   });
 });
 
@@ -287,14 +290,14 @@ test.describe('toggling a visited county persists through the real Visit_Record_
   }
 
   /** Selects the county category and brings the map to the working zoom. */
-  async function openCountyMapAtWorkingZoom(page, entries) {
+  async function openCountyMapAtWorkingZoom(page, tracker) {
     await selectPlaceCategory(page, 'us-county');
-    await settleCountyMapAtWorkingZoom(page, entries);
+    await settleCountyMapAtWorkingZoom(page, tracker);
   }
 
   test('mark, reload+verify, shared view, unmark, reload+verify', async ({ page, browser, baseURL, request }) => {
     test.setTimeout(120_000);
-    const entries = trackCountyResponses(page);
+    const tracker = trackBoundaryResponses(page);
 
     // The shared-view step needs the account's public lookup row. Check now,
     // but still run (and clean up after) the rest, then fail at the end, so
@@ -309,7 +312,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
     await page.goto('/');
     await waitForMapReady(page);
     await logIn(page, username, password);
-    await openCountyMapAtWorkingZoom(page, entries);
+    await openCountyMapAtWorkingZoom(page, tracker);
 
     let target = await targetCountyPosition(page);
 
@@ -333,7 +336,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
     await openMyPage(page);
     const baselineCountyCount = await readMyPageVisitedCount(page, 'us-county');
     const baselineStateRowCount = await readMyPageCountyStateVisited(page, TARGET_COUNTY.stateId);
-    await openCountyMapAtWorkingZoom(page, entries);
+    await openCountyMapAtWorkingZoom(page, tracker);
 
     // --- Step 1: mark the county -----------------------------------------
     target = await targetCountyPosition(page);
@@ -345,7 +348,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
     // can abort it.
     await expect(page.getByTestId('state-info-panel-saving')).not.toBeVisible({ timeout: 10_000 });
     // Marking must not disturb the borders.
-    await expectCountyBordersPainted(page, entries, { label: 'after marking' });
+    await expectCountyBordersPainted(page, tracker, { label: 'after marking' });
 
     // --- Step 2: reload and verify WITHOUT clicking -----------------------
     // A fresh page load has no in-memory state, so this proves the mark
@@ -353,7 +356,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
     await page.goto('/');
     await waitForMapReady(page);
     await logIn(page, username, password, { reusePersistedSession: true });
-    await openCountyMapAtWorkingZoom(page, entries);
+    await openCountyMapAtWorkingZoom(page, tracker);
 
     target = await targetCountyPosition(page);
     await page.mouse.move(target.x - 4, target.y - 4);
@@ -379,7 +382,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
       // Skipped (and reported at the end) when the lookup row is missing.
       if (!sharedLinkProblem) {
         const guestPage = await guestContext.newPage();
-        const guestEntries = trackCountyResponses(guestPage);
+        const guestTracker = trackBoundaryResponses(guestPage);
         const guestWrites = [];
         guestPage.on('request', (request) => {
           if (request.method() !== 'GET' && request.url().includes('/visit')) {
@@ -396,7 +399,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
         await waitForMapReady(guestPage);
         expect((await publicVisitsResponse).status()).toBe(200);
         await expect(guestPage.getByTestId('public-places-page')).toBeVisible();
-        await settleCountyMapAtWorkingZoom(guestPage, guestEntries);
+        await settleCountyMapAtWorkingZoom(guestPage, guestTracker);
 
         const guestTarget = await targetCountyPosition(guestPage);
         await guestPage.mouse.move(guestTarget.x - 4, guestTarget.y - 4);
@@ -406,7 +409,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
         });
         await expectPolygonColor(guestPage, guestTarget, VISITED_FILL_COLOR);
         await expect(guestPage.getByTestId(`visited-state-item-${TARGET_COUNTY.placeId}`)).toBeVisible();
-        await expectCountyBordersPainted(guestPage, guestEntries, { label: 'on the shared map' });
+        await expectCountyBordersPainted(guestPage, guestTracker, { label: 'on the shared map' });
 
         // The shared map is read-only: a click changes nothing and saves nothing.
         await guestPage.mouse.click(guestTarget.x, guestTarget.y);
@@ -420,7 +423,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
     }
 
     // --- Step 4: unmark the county ----------------------------------------
-    await openCountyMapAtWorkingZoom(page, entries);
+    await openCountyMapAtWorkingZoom(page, tracker);
     target = await targetCountyPosition(page);
     await page.mouse.click(target.x, target.y);
     await expect(page.getByTestId('state-info-panel-content')).toHaveText(expectedInfoPanelText(false));
@@ -432,7 +435,7 @@ test.describe('toggling a visited county persists through the real Visit_Record_
     await page.goto('/');
     await waitForMapReady(page);
     await logIn(page, username, password, { reusePersistedSession: true });
-    await openCountyMapAtWorkingZoom(page, entries);
+    await openCountyMapAtWorkingZoom(page, tracker);
 
     target = await targetCountyPosition(page);
     await page.mouse.move(target.x - 4, target.y - 4);

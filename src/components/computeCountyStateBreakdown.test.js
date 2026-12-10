@@ -22,19 +22,19 @@ describe('computeCountyStateBreakdown', () => {
       '48453': true,
     });
 
-    expect(rows.find((row) => row.stateId === 'CA')).toEqual({
-      stateId: 'CA',
+    expect(rows.find((row) => row.stateId === '06')).toEqual({
+      stateId: '06',
       name: 'California',
       visitedCount: 2,
       totalCount: 58,
     });
-    expect(rows.find((row) => row.stateId === 'TX')).toMatchObject({
+    expect(rows.find((row) => row.stateId === '48')).toMatchObject({
       visitedCount: 1,
       totalCount: 254,
     });
   });
 
-  it('ignores IDs that are not counties in a known state', () => {
+  it('ignores IDs that are not in the county catalog', () => {
     const rows = computeCountyStateBreakdown({ '72001': true, bogus: true, '06075': true });
 
     expect(rows.reduce((sum, row) => sum + row.visitedCount, 0)).toBe(1);

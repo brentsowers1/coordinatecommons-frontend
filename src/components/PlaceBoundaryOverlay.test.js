@@ -1,6 +1,6 @@
 import { act, render, renderHook } from '@testing-library/react';
 
-import { HOVERED_COUNTY_STYLE, PlaceBoundaryOverlay } from './PlaceBoundaryOverlay';
+import { HOVERED_STYLE, PlaceBoundaryOverlay } from './PlaceBoundaryOverlay';
 import { NOT_VISITED_FILL_COLOR, VISITED_FILL_COLOR } from './resolveFillColor';
 import { useInfoPanelPlaceId } from '../state/sharedState';
 
@@ -10,7 +10,7 @@ function featureCollectionOf(...placeIds) {
     features: placeIds.map((placeId) => ({
       type: 'Feature',
       geometry: null,
-      properties: { placeId, name: placeId },
+      properties: { placeId },
     })),
   };
 }
@@ -78,12 +78,12 @@ describe('PlaceBoundaryOverlay', () => {
   it('adds the features and removes them on change and unmount', () => {
     const fake = createFakeMap();
     const { rerender, unmount } = render(
-      <PlaceBoundaryOverlay map={fake.map} featureCollection={featureCollectionOf('CA', 'NV')} />
+      <PlaceBoundaryOverlay map={fake.map} featureCollection={featureCollectionOf('06', '32')} />
     );
-    expect(fake.placeIds()).toEqual(['CA', 'NV']);
+    expect(fake.placeIds()).toEqual(['06', '32']);
 
-    rerender(<PlaceBoundaryOverlay map={fake.map} featureCollection={featureCollectionOf('TX')} />);
-    expect(fake.placeIds()).toEqual(['TX']);
+    rerender(<PlaceBoundaryOverlay map={fake.map} featureCollection={featureCollectionOf('48')} />);
+    expect(fake.placeIds()).toEqual(['48']);
 
     unmount();
     expect(fake.placeIds()).toEqual([]);
@@ -91,41 +91,44 @@ describe('PlaceBoundaryOverlay', () => {
 
   it('colors places by visited status and recolors when visitedPlaceIds changes', () => {
     const fake = createFakeMap();
-    const featureCollection = featureCollectionOf('CA', 'NV');
+    const featureCollection = featureCollectionOf('06', '32');
     const { rerender } = render(
       <PlaceBoundaryOverlay
         map={fake.map}
         featureCollection={featureCollection}
-        visitedPlaceIds={{ CA: true }}
+        visitedPlaceIds={{ '06': true }}
       />
     );
-    expect(fake.fillColorOf('CA')).toBe(VISITED_FILL_COLOR);
-    expect(fake.fillColorOf('NV')).toBe(NOT_VISITED_FILL_COLOR);
+    expect(fake.fillColorOf('06')).toBe(VISITED_FILL_COLOR);
+    expect(fake.fillColorOf('32')).toBe(NOT_VISITED_FILL_COLOR);
 
     rerender(
       <PlaceBoundaryOverlay
         map={fake.map}
         featureCollection={featureCollection}
-        visitedPlaceIds={{ NV: true }}
+        visitedPlaceIds={{ '32': true }}
       />
     );
-    expect(fake.fillColorOf('CA')).toBe(NOT_VISITED_FILL_COLOR);
-    expect(fake.fillColorOf('NV')).toBe(VISITED_FILL_COLOR);
+    expect(fake.fillColorOf('06')).toBe(NOT_VISITED_FILL_COLOR);
+    expect(fake.fillColorOf('32')).toBe(VISITED_FILL_COLOR);
   });
 
-  it('highlights the hovered place and shows it in the info panel', () => {
+  it('draws fills without an outline', () => {
     const fake = createFakeMap();
-    render(
-      <PlaceBoundaryOverlay
-        map={fake.map}
-        featureCollection={featureCollectionOf('06075')}
-        hoveredStyle={HOVERED_COUNTY_STYLE}
-      />
-    );
+    render(<PlaceBoundaryOverlay map={fake.map} featureCollection={featureCollectionOf('06')} />);
+    const style = fake.map.data.setStyle.mock.calls.at(-1)[0](fake.features[0]);
+
+    expect(style).toMatchObject({ fillOpacity: 0.5, strokeWeight: 0, clickable: true });
+  });
+
+  it('highlights the hovered place by fill opacity only and shows it in the info panel', () => {
+    const fake = createFakeMap();
+    render(<PlaceBoundaryOverlay map={fake.map} featureCollection={featureCollectionOf('06075')} />);
     const [feature] = fake.features;
 
     fake.trigger('mouseover', feature);
-    expect(fake.map.data.overrideStyle).toHaveBeenCalledWith(feature, HOVERED_COUNTY_STYLE);
+    expect(fake.map.data.overrideStyle).toHaveBeenCalledWith(feature, HOVERED_STYLE);
+    expect(HOVERED_STYLE).toEqual({ fillOpacity: 0.7 });
     expect(infoPanel.current[0]).toBe('06075');
 
     fake.trigger('mouseout', feature);
@@ -136,7 +139,7 @@ describe('PlaceBoundaryOverlay', () => {
   it('calls onPlaceClick for a clicked place unless read-only', () => {
     const fake = createFakeMap();
     const onPlaceClick = jest.fn();
-    const featureCollection = featureCollectionOf('CA');
+    const featureCollection = featureCollectionOf('06');
     const { rerender } = render(
       <PlaceBoundaryOverlay
         map={fake.map}
@@ -146,7 +149,7 @@ describe('PlaceBoundaryOverlay', () => {
     );
 
     fake.trigger('click', fake.features[0]);
-    expect(onPlaceClick).toHaveBeenCalledWith('CA');
+    expect(onPlaceClick).toHaveBeenCalledWith('06');
 
     rerender(
       <PlaceBoundaryOverlay
@@ -164,7 +167,7 @@ describe('PlaceBoundaryOverlay', () => {
     setHoverCapable(false);
     const fake = createFakeMap();
     render(
-      <PlaceBoundaryOverlay map={fake.map} featureCollection={featureCollectionOf('CA')} readOnly />
+      <PlaceBoundaryOverlay map={fake.map} featureCollection={featureCollectionOf('06')} readOnly />
     );
     const [feature] = fake.features;
 
@@ -173,6 +176,6 @@ describe('PlaceBoundaryOverlay', () => {
     expect(infoPanel.current[0]).toBeNull();
 
     fake.trigger('click', feature);
-    expect(infoPanel.current[0]).toBe('CA');
+    expect(infoPanel.current[0]).toBe('06');
   });
 });

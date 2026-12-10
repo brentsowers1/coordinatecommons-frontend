@@ -2,11 +2,12 @@
 // the places not visited yet, each sorted by name. Places are toggled on the
 // map only; the lists have no click handling.
 import React from 'react';
+import { getPlaceCategory } from '../data/placeCategories';
 import { partitionSortedPlaceBoundariesByVisited } from './partitionPlaceBoundariesByVisited';
 
-// The county lists only show the counties around the current map view, which
-// can be several hundred.
-const COUNTY_LIST_MAXIMUM_ROWS = 50;
+// Categories whose lists show only the places around the current map view
+// (counties) can still have several hundred of them.
+const VIEWPORT_LIST_MAXIMUM_ROWS = 50;
 
 const PlaceColumn = React.memo(function PlaceColumn({ heading, places, listTestId, itemTestIdPrefix, maximumRows }) {
   const displayedPlaces = maximumRows == null ? places : places.slice(0, maximumRows);
@@ -35,15 +36,16 @@ const PlaceColumn = React.memo(function PlaceColumn({ heading, places, listTestI
  * re-render these lists.
  *
  * @param {Object} props
+ * @param {string} props.placeCategory
  * @param {Array<{ placeId: string, name: string }>} [props.places]
  * @param {{ [placeId: string]: true }} [props.visitedPlaceIds]
- * @param {boolean} [props.isCounty]
  */
 export const PlaceVisitStatusLists = React.memo(function PlaceVisitStatusLists({
+  placeCategory,
   places = [],
   visitedPlaceIds,
-  isCounty = false,
 }) {
+  const { listsViewportPlaces, navigationLabel } = getPlaceCategory(placeCategory);
   const sortedPlaces = React.useMemo(
     () => [...places].sort((a, b) => a.name.localeCompare(b.name)),
     [places]
@@ -52,15 +54,16 @@ export const PlaceVisitStatusLists = React.memo(function PlaceVisitStatusLists({
     () => partitionSortedPlaceBoundariesByVisited(sortedPlaces, visitedPlaceIds),
     [sortedPlaces, visitedPlaceIds]
   );
-  const maximumRows = isCounty ? COUNTY_LIST_MAXIMUM_ROWS : undefined;
+  const maximumRows = listsViewportPlaces ? VIEWPORT_LIST_MAXIMUM_ROWS : undefined;
+  const pluralNoun = navigationLabel.toLowerCase();
   return (
     <section data-testid="visited-states-lists">
-      {isCounty ? (
+      {listsViewportPlaces ? (
         <>
-          <h2>Counties in this map area</h2>
+          <h2>{navigationLabel} in this map area</h2>
           <p>
-            Move or zoom the map to see other counties. Each list shows up to{' '}
-            {COUNTY_LIST_MAXIMUM_ROWS} counties.
+            Move or zoom the map to see other {pluralNoun}. Each list shows up to{' '}
+            {VIEWPORT_LIST_MAXIMUM_ROWS} {pluralNoun}.
           </p>
         </>
       ) : null}

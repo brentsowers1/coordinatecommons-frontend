@@ -1,0 +1,262 @@
+{
+  "placeCategory": "us-state",
+  "release": "2026-r1",
+  "minimumZoom": 0,
+  "places": [
+    {
+      "placeId": "01",
+      "name": "Alabama",
+      "abbreviation": "AL"
+    },
+    {
+      "placeId": "02",
+      "name": "Alaska",
+      "abbreviation": "AK"
+    },
+    {
+      "placeId": "04",
+      "name": "Arizona",
+      "abbreviation": "AZ"
+    },
+    {
+      "placeId": "05",
+      "name": "Arkansas",
+      "abbreviation": "AR"
+    },
+    {
+      "placeId": "06",
+      "name": "California",
+      "abbreviation": "CA"
+    },
+    {
+      "placeId": "08",
+      "name": "Colorado",
+      "abbreviation": "CO"
+    },
+    {
+      "placeId": "09",
+      "name": "Connecticut",
+      "abbreviation": "CT"
+    },
+    {
+      "placeId": "10",
+      "name": "Delaware",
+      "abbreviation": "DE"
+    },
+    {
+      "placeId": "11",
+      "name": "District of Columbia",
+      "abbreviation": "DC"
+    },
+    {
+      "placeId": "12",
+      "name": "Florida",
+      "abbreviation": "FL"
+    },
+    {
+      "placeId": "13",
+      "name": "Georgia",
+      "abbreviation": "GA"
+    },
+    {
+      "placeId": "15",
+      "name": "Hawaii",
+      "abbreviation": "HI"
+    },
+    {
+      "placeId": "16",
+      "name": "Idaho",
+      "abbreviation": "ID"
+    },
+    {
+      "placeId": "17",
+      "name": "Illinois",
+      "abbreviation": "IL"
+    },
+    {
+      "placeId": "18",
+      "name": "Indiana",
+      "abbreviation": "IN"
+    },
+    {
+      "placeId": "19",
+      "name": "Iowa",
+      "abbreviation": "IA"
+    },
+    {
+      "placeId": "20",
+      "name": "Kansas",
+      "abbreviation": "KS"
+    },
+    {
+      "placeId": "21",
+      "name": "Kentucky",
+      "abbreviation": "KY"
+    },
+    {
+      "placeId": "22",
+      "name": "Louisiana",
+      "abbreviation": "LA"
+    },
+    {
+      "placeId": "23",
+      "name": "Maine",
+      "abbreviation": "ME"
+    },
+    {
+      "placeId": "24",
+      "name": "Maryland",
+      "abbreviation": "MD"
+    },
+    {
+      "placeId": "25",
+      "name": "Massachusetts",
+      "abbreviation": "MA"
+    },
+    {
+      "placeId": "26",
+      "name": "Michigan",
+      "abbreviation": "MI"
+    },
+    {
+      "placeId": "27",
+      "name": "Minnesota",
+      "abbreviation": "MN"
+    },
+    {
+      "placeId": "28",
+      "name": "Mississippi",
+      "abbreviation": "MS"
+    },
+    {
+      "placeId": "29",
+      "name": "Missouri",
+      "abbreviation": "MO"
+    },
+    {
+      "placeId": "30",
+      "name": "Montana",
+      "abbreviation": "MT"
+    },
+    {
+      "placeId": "31",
+      "name": "Nebraska",
+      "abbreviation": "NE"
+    },
+    {
+      "placeId": "32",
+      "name": "Nevada",
+      "abbreviation": "NV"
+    },
+    {
+      "placeId": "33",
+      "name": "New Hampshire",
+      "abbreviation": "NH"
+    },
+    {
+      "placeId": "34",
+      "name": "New Jersey",
+      "abbreviation": "NJ"
+    },
+    {
+      "placeId": "35",
+      "name": "New Mexico",
+      "abbreviation": "NM"
+    },
+    {
+      "placeId": "36",
+      "name": "New York",
+      "abbreviation": "NY"
+    },
+    {
+      "placeId": "37",
+      "name": "North Carolina",
+      "abbreviation": "NC"
+    },
+    {
+      "placeId": "38",
+      "name": "North Dakota",
+      "abbreviation": "ND"
+    },
+    {
+      "placeId": "39",
+      "name": "Ohio",
+      "abbreviation": "OH"
+    },
+    {
+      "placeId": "40",
+      "name": "Oklahoma",
+      "abbreviation": "OK"
+    },
+    {
+      "placeId": "41",
+      "name": "Oregon",
+      "abbreviation": "OR"
+    },
+    {
+      "placeId": "42",
+      "name": "Pennsylvania",
+      "abbreviation": "PA"
+    },
+    {
+      "placeId": "44",
+      "name": "Rhode Island",
+      "abbreviation": "RI"
+    },
+    {
+      "placeId": "45",
+      "name": "South Carolina",
+      "abbreviation": "SC"
+    },
+    {
+      "placeId": "46",
+      "name": "South Dakota",
+      "abbreviation": "SD"
+    },
+    {
+      "placeId": "47",
+      "name": "Tennessee",
+      "abbreviation": "TN"
+    },
+    {
+      "placeId": "48",
+      "name": "Texas",
+      "abbreviation": "TX"
+    },
+    {
+      "placeId": "49",
+      "name": "Utah",
+      "abbreviation": "UT"
+    },
+    {
+      "placeId": "50",
+      "name": "Vermont",
+      "abbreviation": "VT"
+    },
+    {
+      "placeId": "51",
+      "name": "Virginia",
+      "abbreviation": "VA"
+    },
+    {
+      "placeId": "53",
+      "name": "Washington",
+      "abbreviation": "WA"
+    },
+    {
+      "placeId": "54",
+      "name": "West Virginia",
+      "abbreviation": "WV"
+    },
+    {
+      "placeId": "55",
+      "name": "Wisconsin",
+      "abbreviation": "WI"
+    },
+    {
+      "placeId": "56",
+      "name": "Wyoming",
+      "abbreviation": "WY"
+    }
+  ]
+}

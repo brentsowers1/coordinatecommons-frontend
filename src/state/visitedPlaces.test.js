@@ -120,26 +120,26 @@ describe('useVisitedPlacesLoader', () => {
     expect(listVisitedPlaces).toHaveBeenCalledTimes(1);
     expect(listVisitedPlaces).toHaveBeenCalledWith(ALICE, 'us-state');
 
-    await act(async () => load.resolve(['CA', 'NY']));
+    await act(async () => load.resolve(['06', '36']));
 
-    expect(result.current.states).toEqual({ CA: true, NY: true });
+    expect(result.current.states).toEqual({ '06': true, '36': true });
     expect(result.current.first.status).toBe('ready');
     expect(result.current.second.status).toBe('ready');
     expect(listVisitedPlaces).toHaveBeenCalledTimes(1);
   });
 
   it('discards a response that arrives after the session ended', async () => {
-    setGuestPlaceVisited('us-state', 'NV', true);
+    setGuestPlaceVisited('us-state', '32', true);
     const load = deferred();
     listVisitedPlaces.mockReturnValue(load.promise);
     const { result } = renderLoader();
     act(() => result.current.startSession(ALICE));
 
     act(() => result.current.endSession('LOGOUT'));
-    await act(async () => load.resolve(['CA']));
+    await act(async () => load.resolve(['06']));
 
     expect(result.current.session).toBeNull();
-    expect(result.current.states).toEqual({ NV: true });
+    expect(result.current.states).toEqual({ '32': true });
     expect(result.current.loadStatus).toEqual({});
   });
 
@@ -152,19 +152,19 @@ describe('useVisitedPlacesLoader', () => {
 
     act(() => result.current.startSession(BOB));
     expect(listVisitedPlaces).toHaveBeenLastCalledWith(BOB, 'us-state');
-    await act(async () => aliceLoad.resolve(['CA']));
+    await act(async () => aliceLoad.resolve(['06']));
 
     expect(result.current.states).toEqual({});
     expect(result.current.loader.status).toBe('loading');
 
-    await act(async () => bobLoad.resolve(['NY']));
+    await act(async () => bobLoad.resolve(['36']));
 
-    expect(result.current.states).toEqual({ NY: true });
+    expect(result.current.states).toEqual({ '36': true });
     expect(result.current.loader.status).toBe('ready');
   });
 
   it('reports a failed load as an error, and retry loads again', async () => {
-    listVisitedPlaces.mockRejectedValueOnce({ kind: 'FAILURE' }).mockResolvedValueOnce(['CA']);
+    listVisitedPlaces.mockRejectedValueOnce({ kind: 'FAILURE' }).mockResolvedValueOnce(['06']);
     const { result } = renderLoader();
 
     await act(async () => result.current.startSession(ALICE));
@@ -174,7 +174,7 @@ describe('useVisitedPlacesLoader', () => {
 
     expect(listVisitedPlaces).toHaveBeenCalledTimes(2);
     expect(result.current.loader.status).toBe('ready');
-    expect(result.current.states).toEqual({ CA: true });
+    expect(result.current.states).toEqual({ '06': true });
   });
 
   it('ends the session when the load is rejected with AUTH_ERROR', async () => {
@@ -210,14 +210,14 @@ describe('usePlaceVisitToggle', () => {
   it('stores a guest\'s change in this browser and shows the local-save notice, without the API', async () => {
     const { result } = renderToggle();
 
-    await act(() => result.current.toggle('CA'));
+    await act(() => result.current.toggle('06'));
 
-    expect(result.current.states).toEqual({ CA: true });
+    expect(result.current.states).toEqual({ '06': true });
     expect(result.current.pendingStates).toEqual({});
-    expect(result.current.notice).toEqual({ placeCategory: 'us-state', placeId: 'CA' });
+    expect(result.current.notice).toEqual({ placeCategory: 'us-state', placeId: '06' });
     expect(
       JSON.parse(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY))['us-state']
-    ).toEqual({ CA: true });
+    ).toEqual({ '06': true });
     expect(saveVisitedPlace).not.toHaveBeenCalled();
   });
 
@@ -228,19 +228,19 @@ describe('usePlaceVisitToggle', () => {
 
     let saving;
     act(() => {
-      saving = result.current.toggle('CA');
+      saving = result.current.toggle('06');
     });
 
-    expect(saveVisitedPlace).toHaveBeenCalledWith(ALICE, 'us-state', 'CA', true);
-    expect(result.current.states).toEqual({ CA: true });
-    expect(result.current.pendingStates).toEqual({ CA: true });
+    expect(saveVisitedPlace).toHaveBeenCalledWith(ALICE, 'us-state', '06', true);
+    expect(result.current.states).toEqual({ '06': true });
+    expect(result.current.pendingStates).toEqual({ '06': true });
 
     await act(async () => {
-      saves.CA.resolve({});
+      saves['06'].resolve({});
       await saving;
     });
 
-    expect(result.current.states).toEqual({ CA: true });
+    expect(result.current.states).toEqual({ '06': true });
     expect(result.current.pendingStates).toEqual({});
     expect(window.localStorage.getItem(GUEST_VISITED_PLACES_STORAGE_KEY)).toBeNull();
   });
@@ -250,13 +250,13 @@ describe('usePlaceVisitToggle', () => {
     const { result } = renderToggle();
     act(() => {
       result.current.startSession(ALICE);
-      result.current.setVisited({ ...emptyPlaceIdsByCategory(), 'us-state': { NY: true } });
+      result.current.setVisited({ ...emptyPlaceIdsByCategory(), 'us-state': { '36': true } });
     });
 
-    await act(() => result.current.toggle('NY'));
+    await act(() => result.current.toggle('36'));
 
-    expect(saveVisitedPlace).toHaveBeenCalledWith(ALICE, 'us-state', 'NY', false);
-    expect(result.current.states).toEqual({ NY: true });
+    expect(saveVisitedPlace).toHaveBeenCalledWith(ALICE, 'us-state', '36', false);
+    expect(result.current.states).toEqual({ '36': true });
     expect(result.current.pendingStates).toEqual({});
     expect(result.current.toast).toEqual({ kind: 'TIMEOUT' });
   });
@@ -266,7 +266,7 @@ describe('usePlaceVisitToggle', () => {
     const { result } = renderToggle();
     act(() => result.current.startSession(ALICE));
 
-    await act(() => result.current.toggle('CA'));
+    await act(() => result.current.toggle('06'));
 
     expect(result.current.session).toBeNull();
     expect(result.current.signOutReason).toBe('SESSION_ENDED');
@@ -280,21 +280,21 @@ describe('usePlaceVisitToggle', () => {
     act(() => result.current.startSession(ALICE));
 
     act(() => {
-      result.current.toggle('CA');
+      result.current.toggle('06');
     });
     act(() => {
-      result.current.toggle('CA');
+      result.current.toggle('06');
     });
 
     expect(saveVisitedPlace).toHaveBeenCalledTimes(1);
-    expect(result.current.states).toEqual({ CA: true });
+    expect(result.current.states).toEqual({ '06': true });
   });
 
   // Clicking a second place before the first place's save finishes must not
   // let either save overwrite the other place.
   it.each([
-    ['CA', 'NY'],
-    ['NY', 'CA'],
+    ['06', '36'],
+    ['36', '06'],
   ])('keeps both places marked when two saves finish in either order (%s first)', async (firstToSettle, secondToSettle) => {
     const saves = deferSavesByPlace();
     const { result } = renderToggle();
@@ -302,25 +302,25 @@ describe('usePlaceVisitToggle', () => {
 
     const savingByPlace = {};
     act(() => {
-      savingByPlace.CA = result.current.toggle('CA');
+      savingByPlace['06'] = result.current.toggle('06');
     });
     act(() => {
-      savingByPlace.NY = result.current.toggle('NY');
+      savingByPlace['36'] = result.current.toggle('36');
     });
-    expect(result.current.pendingStates).toEqual({ CA: true, NY: true });
+    expect(result.current.pendingStates).toEqual({ '06': true, '36': true });
 
     await act(async () => {
       saves[firstToSettle].resolve({});
       await savingByPlace[firstToSettle];
     });
-    expect(result.current.states).toEqual({ CA: true, NY: true });
+    expect(result.current.states).toEqual({ '06': true, '36': true });
 
     await act(async () => {
       saves[secondToSettle].resolve({});
       await savingByPlace[secondToSettle];
     });
 
-    expect(result.current.states).toEqual({ CA: true, NY: true });
+    expect(result.current.states).toEqual({ '06': true, '36': true });
     expect(result.current.pendingStates).toEqual({});
   });
 
@@ -329,25 +329,25 @@ describe('usePlaceVisitToggle', () => {
     const { result } = renderToggle();
     act(() => result.current.startSession(ALICE));
 
-    let savingCa;
-    let savingNy;
+    let savingCalifornia;
+    let savingNewYork;
     act(() => {
-      savingCa = result.current.toggle('CA');
+      savingCalifornia = result.current.toggle('06');
     });
     act(() => {
-      savingNy = result.current.toggle('NY');
+      savingNewYork = result.current.toggle('36');
     });
 
     await act(async () => {
-      saves.NY.resolve({});
-      await savingNy;
+      saves['36'].resolve({});
+      await savingNewYork;
     });
     await act(async () => {
-      saves.CA.reject({ kind: 'FAILURE' });
-      await savingCa;
+      saves['06'].reject({ kind: 'FAILURE' });
+      await savingCalifornia;
     });
 
-    expect(result.current.states).toEqual({ NY: true });
+    expect(result.current.states).toEqual({ '36': true });
     expect(result.current.pendingStates).toEqual({});
     expect(result.current.toast).toEqual({ kind: 'FAILURE' });
   });

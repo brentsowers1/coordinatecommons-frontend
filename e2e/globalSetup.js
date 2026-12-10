@@ -9,7 +9,7 @@
 // blocked request gets a 403 with no CORS headers, which the browser reports
 // only as `net::ERR_FAILED`, so without this check the tests fail one by one
 // with unrelated-looking errors (a "visited places could not be loaded"
-// banner, a missing county layer) while every further attempt extends the
+// banner, missing map boundaries) while every further attempt extends the
 // block.
 //
 // The probed route is public and normally answers 200 or 500, never 403.

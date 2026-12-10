@@ -10,10 +10,10 @@ import { PublicPlacesPage } from './PublicPlacesPage';
 
 describe('PublicPlacesPage', () => {
   it('names the public owner and place type in the heading', () => {
-    render(<PublicPlacesPage username="alice" placeCategory="canada-state" />);
+    render(<PublicPlacesPage username="alice" placeCategory="us-county" />);
 
     expect(
-      screen.getByRole('heading', { name: "alice's visited Canadian Provinces" })
+      screen.getByRole('heading', { name: "alice's visited US Counties" })
     ).toBeInTheDocument();
     expect(screen.getByTestId('mock-public-map-page')).toHaveTextContent('alice');
   });
