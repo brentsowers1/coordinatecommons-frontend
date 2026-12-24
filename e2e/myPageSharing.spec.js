@@ -210,7 +210,7 @@ test.describe('My Page sharing, signed in', () => {
           // The lists only cover the places on screen. The initial view shows
           // every state, so compare against My Page's count only for states.
           await expect(guestPage.getByTestId('places-in-view-summary')).toHaveText(
-            /^(\d+ of \d+ visited|No .+ in this view)\.$/,
+            /^(\d+ of \d+ \S+ on screen visited \(.+%\)|No \S+ on screen)(, \d+ of \d+ total visited \(.+%\))?$/,
             { timeout: 10_000 }
           );
           if (placeCategory === 'us-state') {

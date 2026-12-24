@@ -50,14 +50,34 @@ function renderPanel(props, infoPanelPlaceId = '06') {
 }
 
 describe('PlaceInfoPanel', () => {
-  it('names the category noun in the placeholder', () => {
+  it('names the category noun in the hover hint', () => {
     act(() => stores.current.setSelectedPlaceCategory('country'));
 
     render(<PlaceInfoPanel places={[]} />);
 
     expect(screen.getByTestId('state-info-panel-placeholder')).toHaveTextContent(
-      'Hover over or click a country to see its name and visited status.'
+      'Hover over a country to see its name and visited status.'
     );
+  });
+
+  describe('on a touch-only device', () => {
+    beforeEach(() => {
+      window.matchMedia = jest.fn(() => ({ matches: false }));
+    });
+
+    afterEach(() => {
+      delete window.matchMedia;
+    });
+
+    it('shows no hint, only the tapped place', () => {
+      renderPanel({ visitedPlaceIds: { '06': true } }, null);
+      expect(window.matchMedia).toHaveBeenCalledWith('(hover: hover) and (pointer: fine)');
+      expect(screen.getByTestId('state-info-panel')).toBeEmptyDOMElement();
+
+      act(() => stores.current.setInfoPanelPlaceId('06'));
+
+      expect(screen.getByTestId('state-info-panel-content')).toHaveTextContent('California \u2014 Visited');
+    });
   });
 
   it('shows the targeted place and its visited status from the props', () => {

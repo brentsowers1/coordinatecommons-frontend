@@ -395,7 +395,7 @@ describe('MapView - overlays and clicks', () => {
     const map = await renderReadyMapView();
 
     expect(fillColors(map)).toEqual({ '06': VISITED_FILL_COLOR, '32': NOT_VISITED_FILL_COLOR });
-    expect(screen.getByTestId('places-in-view-summary')).toHaveTextContent('1 of 2 visited.');
+    expect(screen.getByTestId('places-in-view-summary')).toHaveTextContent('1 of 2 states on screen visited (50.0%)');
     expect(screen.getByTestId('visited-state-item-06')).toHaveTextContent('California');
     expect(screen.getByTestId('not-visited-state-item-32')).toHaveTextContent('Nevada');
     expect(screen.getByTestId('not-visited-states-list').children).toHaveLength(1);
@@ -412,7 +412,7 @@ describe('MapView - overlays and clicks', () => {
     expect(featureIds(map.data)).toEqual(['06', '32']);
     expect(screen.queryByTestId('not-visited-state-item-06')).toBeNull();
     expect(screen.getByTestId('not-visited-state-item-32')).toBeInTheDocument();
-    expect(screen.getByTestId('places-in-view-summary')).toHaveTextContent('0 of 1 visited.');
+    expect(screen.getByTestId('places-in-view-summary')).toHaveTextContent('0 of 1 state on screen visited (0.0%)');
   });
 
   it('shows no lists until boundaries are loaded', async () => {

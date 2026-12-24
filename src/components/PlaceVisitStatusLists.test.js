@@ -18,15 +18,18 @@ function renderStateLists(visitedPlaceIds) {
   );
 }
 
+const summaryText = () => screen.getByTestId('places-in-view-summary').textContent;
+
 /** The first `count` catalog places of a category, as MapView passes them. */
 const catalogPlaces = (placeCategory, count) => getPlaceCategory(placeCategory).places.slice(0, count);
 
 describe('PlaceVisitStatusLists', () => {
-  it('lists each place in exactly one column by visited status, under a count of the visited ones', () => {
-    renderStateLists({ '06': true });
+  it('lists each place in exactly one column by visited status, under a one-line summary', () => {
+    // Texas is visited but not on screen.
+    renderStateLists({ '06': true, '48': true });
 
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('States in this view');
-    expect(screen.getByTestId('places-in-view-summary')).toHaveTextContent('1 of 2 visited.');
+    expect(summaryText()).toBe('1 of 2 states on screen visited (50.0%), 2 of 51 total visited (3.9%)');
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
     expect(screen.getByTestId('visited-state-item-06')).toBeInTheDocument();
     expect(screen.queryByTestId('not-visited-state-item-06')).not.toBeInTheDocument();
     expect(screen.getByTestId('not-visited-state-item-36')).toBeInTheDocument();
@@ -53,10 +56,28 @@ describe('PlaceVisitStatusLists', () => {
     expect(screen.getByText('None yet')).toBeInTheDocument();
   });
 
-  it('says so when no place is on screen', () => {
-    render(<PlaceVisitStatusLists placeCategory="country" places={[]} visitedPlaceIds={{}} />);
+  it('leaves out the total when every place is on screen', () => {
+    render(
+      <PlaceVisitStatusLists
+        placeCategory="us-state"
+        places={catalogPlaces('us-state', 51)}
+        visitedPlaceIds={{ '06': true }}
+      />
+    );
 
-    expect(screen.getByTestId('places-in-view-summary')).toHaveTextContent('No countries in this view.');
+    expect(summaryText()).toBe('1 of 51 states on screen visited (2.0%)');
+  });
+
+  it('uses the singular noun for one place on screen', () => {
+    render(<PlaceVisitStatusLists placeCategory="us-county" places={catalogPlaces('us-county', 1)} visitedPlaceIds={{}} />);
+
+    expect(summaryText()).toBe('0 of 1 county on screen visited (0.0%), 0 of 3144 total visited (0.0%)');
+  });
+
+  it('says so when no place is on screen', () => {
+    render(<PlaceVisitStatusLists placeCategory="country" places={[]} visitedPlaceIds={{ FRA: true }} />);
+
+    expect(summaryText()).toBe('No countries on screen, 1 of 245 total visited (0.4%)');
     expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
     expect(screen.queryByTestId('places-in-view-zoom-hint')).not.toBeInTheDocument();
   });
@@ -75,23 +96,31 @@ describe('PlaceVisitStatusLists', () => {
     expect(screen.queryByTestId('places-in-view-zoom-hint')).not.toBeInTheDocument();
   });
 
-  it('counts too many counties per state instead of naming them', () => {
-    // Alabama's 67 counties, plus two of Alaska's.
-    const alabama = catalogPlaces('us-county', 67);
-    expect(alabama.every(({ parentId }) => parentId === '01')).toBe(true);
-    const alaska = getPlaceCategory('us-county').places.filter(({ parentId }) => parentId === '02').slice(0, 2);
-    const visitedPlaceIds = { [alabama[0].placeId]: true, [alabama[1].placeId]: true, [alaska[0].placeId]: true };
+  it('lists the states on screen with all their counties counted, highest share visited first, then by name', () => {
+    const countiesOf = (stateId) =>
+      getPlaceCategory('us-county').places.filter(({ parentId }) => parentId === stateId);
+    // Catalog totals: Alabama 67, Alaska 30, Arizona 15, Arkansas 75.
+    const alabama = countiesOf('01');
+    const alaska = countiesOf('02');
+    // One visited county on screen, two in Alaska off screen, and one in
+    // California, which has no county on screen.
+    const visitedPlaceIds = {
+      [alabama[0].placeId]: true,
+      [alaska[1].placeId]: true,
+      [alaska[2].placeId]: true,
+      [countiesOf('06')[0].placeId]: true,
+    };
 
     render(
       <PlaceVisitStatusLists
         placeCategory="us-county"
-        places={[...alaska, ...alabama]}
+        // Arkansas before Arizona, to show the name order is not the input order.
+        places={[countiesOf('05')[0], ...alabama, countiesOf('04')[0], alaska[0]]}
         visitedPlaceIds={visitedPlaceIds}
       />
     );
 
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Counties in this view');
-    expect(screen.getByTestId('places-in-view-summary')).toHaveTextContent('3 of 69 visited.');
+    expect(summaryText()).toBe('1 of 70 counties on screen visited (1.4%), 4 of 3144 total visited (0.1%)');
     expect(screen.queryByTestId('visited-states-list')).not.toBeInTheDocument();
     expect(screen.queryByTestId('not-visited-states-list')).not.toBeInTheDocument();
     const table = screen.getByTestId('places-in-view-parents');
@@ -100,8 +129,10 @@ describe('PlaceVisitStatusLists', () => {
       'Visited',
     ]);
     expect(within(table).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
-      'Alabama2 of 67',
-      'Alaska1 of 2',
+      'Alaska2 of 30 (6.7%)',
+      'Alabama1 of 67 (1.5%)',
+      'Arizona0 of 15 (0.0%)',
+      'Arkansas0 of 75 (0.0%)',
     ]);
     expect(screen.getByTestId('places-in-view-parent-01')).toBeInTheDocument();
     expect(screen.getByTestId('places-in-view-zoom-hint')).toHaveTextContent('Zoom in to list counties by name.');
@@ -118,8 +149,8 @@ describe('PlaceVisitStatusLists', () => {
       />
     );
 
-    expect(screen.getByTestId('places-in-view-summary')).toHaveTextContent(
-      `1 of ${MAXIMUM_LISTED_PLACES + 1} visited.`
+    expect(summaryText()).toBe(
+      `1 of ${MAXIMUM_LISTED_PLACES + 1} countries on screen visited (1.6%), 1 of 245 total visited (0.4%)`
     );
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();

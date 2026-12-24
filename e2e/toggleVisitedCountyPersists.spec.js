@@ -165,7 +165,7 @@ async function expectCountyListsShow(page, visited) {
 async function expectCountyStateRowShows(page, visitedCount) {
   await expect(page.getByTestId('visited-states-list')).toHaveCount(0);
   await expect(page.getByTestId(`places-in-view-parent-${TARGET_COUNTY.stateId}`).locator('td')).toHaveText(
-    new RegExp(`^${visitedCount} of \\d+$`),
+    new RegExp(`^${visitedCount} of \\d+ \\(.+%\\)$`),
     { timeout: 10_000 }
   );
 }

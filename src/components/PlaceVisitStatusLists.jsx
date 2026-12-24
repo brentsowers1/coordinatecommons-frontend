@@ -1,12 +1,14 @@
-// Below the map: how many of the places on screen are visited and, when few
-// enough are on screen, two columns naming the visited places and the places
-// not visited yet, each sorted by name. With more places than that, a
-// category with a parent category (counties in states) counts them per parent
-// instead. Places are toggled on the map only; the lists have no click
-// handling.
+// Below the map: how many of the places on screen and of all the category's
+// places are visited and, when few enough are on screen, two columns naming
+// the visited places and the places not visited yet, each sorted by name.
+// With more places than that, a category with a parent category (counties in
+// states) instead lists the parents on screen with how many of all their
+// places are visited, highest share visited first.
+// Places are toggled on the map only; the lists have no click handling.
 import React from 'react';
-import { getPlaceCategory } from '../data/placeCategories';
+import { countVisitedPlaces, getPlaceCategory } from '../data/placeCategories';
 import { partitionSortedPlaceBoundariesByVisited } from './partitionPlaceBoundariesByVisited';
+import { formatPercentVisited } from './computeCountyStateBreakdown';
 
 // The most places listed by name. Every US state fits, so the whole country
 // on screen lists them all.
@@ -15,6 +17,12 @@ export const MAXIMUM_LISTED_PLACES = 60;
 function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** "3 of 41 (7.3%)" */
+function visitedShare(visited, total) {
+  return `${visited} of ${total} (${formatPercentVisited(visited, total)})`;
+}
+
 
 const PlaceColumn = React.memo(function PlaceColumn({ heading, places, emptyText, listTestId, itemTestIdPrefix }) {
   return (
@@ -37,29 +45,38 @@ const PlaceColumn = React.memo(function PlaceColumn({ heading, places, emptyText
   );
 });
 
-/** Visited and total counts of the places per parent, sorted by parent name. */
-function countPerParent(places, visitedPlaceIds, parentCategory) {
+/**
+ * For each parent with a place on screen, the visited and total counts of
+ * all its places, on screen or not. Highest share visited first, then by
+ * parent name.
+ */
+function countPerParent(placeCategory, places, visitedPlaceIds, parentCategory) {
   const parentNames = new Map(
     getPlaceCategory(parentCategory).places.map(({ placeId, name }) => [placeId, name])
   );
-  const countsByParentId = new Map();
-  for (const { placeId, parentId } of places) {
-    if (!countsByParentId.has(parentId)) {
-      countsByParentId.set(parentId, { parentId, name: parentNames.get(parentId), visited: 0, total: 0 });
-    }
+  const countsByParentId = new Map(
+    places.map(({ parentId }) => [parentId, { parentId, name: parentNames.get(parentId), visited: 0, total: 0 }])
+  );
+  for (const { placeId, parentId } of getPlaceCategory(placeCategory).places) {
     const counts = countsByParentId.get(parentId);
+    if (!counts) {
+      continue;
+    }
     counts.total += 1;
     if (visitedPlaceIds != null && Object.prototype.hasOwnProperty.call(visitedPlaceIds, placeId)) {
       counts.visited += 1;
     }
   }
-  return [...countsByParentId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  // Shares compared by cross-multiplying, so equal ones tie exactly.
+  return [...countsByParentId.values()].sort(
+    (a, b) => b.visited * a.total - a.visited * b.total || a.name.localeCompare(b.name)
+  );
 }
 
-function ParentCountsTable({ places, visitedPlaceIds, parentCategory }) {
+function ParentCountsTable({ placeCategory, places, visitedPlaceIds, parentCategory }) {
   const rows = React.useMemo(
-    () => countPerParent(places, visitedPlaceIds, parentCategory),
-    [places, visitedPlaceIds, parentCategory]
+    () => countPerParent(placeCategory, places, visitedPlaceIds, parentCategory),
+    [placeCategory, places, visitedPlaceIds, parentCategory]
   );
   return (
     <table data-testid="places-in-view-parents">
@@ -73,9 +90,7 @@ function ParentCountsTable({ places, visitedPlaceIds, parentCategory }) {
         {rows.map(({ parentId, name, visited, total }) => (
           <tr key={parentId} data-testid={`places-in-view-parent-${parentId}`}>
             <th scope="row">{name}</th>
-            <td>
-              {visited} of {total}
-            </td>
+            <td>{visitedShare(visited, total)}</td>
           </tr>
         ))}
       </tbody>
@@ -97,7 +112,7 @@ export const PlaceVisitStatusLists = React.memo(function PlaceVisitStatusLists({
   places,
   visitedPlaceIds,
 }) {
-  const { navigationLabel, parentCategory } = getPlaceCategory(placeCategory);
+  const { navigationLabel, placeNoun, parentCategory, totalCount } = getPlaceCategory(placeCategory);
   const sortedPlaces = React.useMemo(
     () => [...places].sort((a, b) => a.name.localeCompare(b.name)),
     [places]
@@ -108,6 +123,22 @@ export const PlaceVisitStatusLists = React.memo(function PlaceVisitStatusLists({
   );
   const pluralNoun = navigationLabel.toLowerCase();
   const listsNames = places.length <= MAXIMUM_LISTED_PLACES;
+
+  // One line, e.g. "7 of 2800 counties on screen visited (0.3%), 7 of 3144
+  // total visited (0.2%)". With every place on screen, the total would repeat
+  // the same numbers.
+  const summaryParts = [
+    places.length === 0
+      ? `No ${pluralNoun} on screen`
+      : `${visited.length} of ${places.length} ${places.length === 1 ? placeNoun : pluralNoun} on screen ` +
+        `visited (${formatPercentVisited(visited.length, places.length)})`,
+  ];
+  if (places.length !== totalCount) {
+    const visitedCount = countVisitedPlaces(placeCategory, visitedPlaceIds);
+    summaryParts.push(
+      `${visitedCount} of ${totalCount} total visited (${formatPercentVisited(visitedCount, totalCount)})`
+    );
+  }
 
   let details = null;
   if (places.length > 0 && listsNames) {
@@ -133,7 +164,12 @@ export const PlaceVisitStatusLists = React.memo(function PlaceVisitStatusLists({
     details = (
       <>
         {parentCategory ? (
-          <ParentCountsTable places={places} visitedPlaceIds={visitedPlaceIds} parentCategory={parentCategory} />
+          <ParentCountsTable
+            placeCategory={placeCategory}
+            places={places}
+            visitedPlaceIds={visitedPlaceIds}
+            parentCategory={parentCategory}
+          />
         ) : null}
         <p data-testid="places-in-view-zoom-hint">Zoom in to list {pluralNoun} by name.</p>
       </>
@@ -142,12 +178,7 @@ export const PlaceVisitStatusLists = React.memo(function PlaceVisitStatusLists({
 
   return (
     <section data-testid="visited-states-lists">
-      <h2>{navigationLabel} in this view</h2>
-      <p data-testid="places-in-view-summary">
-        {places.length === 0
-          ? `No ${pluralNoun} in this view.`
-          : `${visited.length} of ${places.length} visited.`}
-      </p>
+      <p data-testid="places-in-view-summary">{summaryParts.join(', ')}</p>
       {details}
     </section>
   );

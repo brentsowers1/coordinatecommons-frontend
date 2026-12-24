@@ -10,6 +10,7 @@ import {
 } from '../state/sharedState';
 import { getPlaceCategory } from '../data/placeCategories';
 import { computeInfoPanelContent } from './computeInfoPanelContent';
+import { useIsHoverCapable } from './PlaceBoundaryOverlay';
 
 const LOCAL_SAVE_NOTICE_DURATION_MS = 3000;
 
@@ -25,6 +26,7 @@ export function PlaceInfoPanel({ places = [], visitedPlaceIds, readOnly = false 
   const [infoPanelPlaceId, setInfoPanelPlaceId] = useInfoPanelPlaceId();
   const [pendingPlaceIds] = usePendingPlaceIds();
   const [localSaveNotice, setLocalSaveNotice] = useLocalSaveNotice();
+  const isHoverCapable = useIsHoverCapable();
 
   // A place ID from the previous category means nothing in the new one.
   React.useEffect(() => {
@@ -62,9 +64,13 @@ export function PlaceInfoPanel({ places = [], visitedPlaceIds, readOnly = false 
   return (
     <div data-testid="state-info-panel">
       {content.placeId == null ? (
-        <p data-testid="state-info-panel-placeholder">
-          Hover over or click a {placeNoun} to see its name and visited status.
-        </p>
+        // Touch devices get no hint: a tap marks the place, and then the
+        // panel names it with its new status.
+        isHoverCapable ? (
+          <p data-testid="state-info-panel-placeholder">
+            Hover over a {placeNoun} to see its name and visited status.
+          </p>
+        ) : null
       ) : (
         <p data-testid="state-info-panel-content">
           {content.name} &mdash; {content.visited ? 'Visited' : 'Not visited'}
