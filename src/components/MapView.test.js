@@ -44,17 +44,37 @@ jest.mock('../services/visitRecordApiClient', () => ({
 // The loader result per category; replaced by individual tests.
 let mockBoundaries;
 jest.mock('../state/useViewportPlaceBoundaries', () => ({
+  ...jest.requireActual('../state/useViewportPlaceBoundaries'),
   useViewportPlaceBoundaries: (_map, placeCategory) => mockBoundaries[placeCategory],
 }));
 
 const SESSION = { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 3600000 };
 
+// The fake map's initial bounds.
+const MAP_BOUNDS = { west: -10, south: -10, east: 10, north: 10 };
+
+/**
+ * A response whose place at index i is a half-degree square with its
+ * south-west corner at (i, 0), so the first ten are inside MAP_BOUNDS.
+ */
 function boundaryResponse(placeIds, borders = []) {
   return {
     type: 'FeatureCollection',
-    features: placeIds.map((placeId) => ({
+    features: placeIds.map((placeId, index) => ({
       type: 'Feature',
-      geometry: null,
+      geometry: {
+        type: 'MultiPolygon',
+        coordinates: [
+          [
+            [
+              [index, 0],
+              [index + 0.5, 0],
+              [index + 0.5, 0.5],
+              [index, 0],
+            ],
+          ],
+        ],
+      },
       properties: { placeId },
     })),
     borders: {
@@ -124,16 +144,30 @@ function createFakeDataLayer() {
 
 function createFakeMap({ zoom }) {
   let currentZoom = zoom;
-  return {
+  const listeners = [];
+  const map = {
     data: createFakeDataLayer(),
+    // Replaced by tests that move the map, followed by trigger('idle').
+    bounds: MAP_BOUNDS,
+    getBounds: () => ({
+      getNorthEast: () => ({ lat: () => map.bounds.north, lng: () => map.bounds.east }),
+      getSouthWest: () => ({ lat: () => map.bounds.south, lng: () => map.bounds.west }),
+    }),
     getZoom: jest.fn(() => currentZoom),
     setZoom: jest.fn((nextZoom) => {
       currentZoom = nextZoom;
     }),
     setCenter: jest.fn(),
     setOptions: jest.fn(),
-    addListener: jest.fn(() => ({ remove: jest.fn() })),
+    addListener: jest.fn((eventName, handler) => {
+      const listener = { eventName, handler };
+      listeners.push(listener);
+      return { remove: jest.fn(() => listeners.splice(listeners.indexOf(listener), 1)) };
+    }),
+    trigger: (eventName) =>
+      listeners.filter((listener) => listener.eventName === eventName).forEach(({ handler }) => handler()),
   };
+  return map;
 }
 
 // Border line layers created by BoundaryLineOverlay, newest last.
@@ -353,7 +387,7 @@ describe('MapView - one map for every category', () => {
 });
 
 describe('MapView - overlays and clicks', () => {
-  it('colors the drawn places and lists every catalog place by visited status', async () => {
+  it('colors the drawn places and lists the ones on screen by visited status', async () => {
     renderStore(useVisitedPlaceIdsByCategory).set({
       ...emptyPlaceIdsByCategory(),
       'us-state': { '06': true },
@@ -361,10 +395,31 @@ describe('MapView - overlays and clicks', () => {
     const map = await renderReadyMapView();
 
     expect(fillColors(map)).toEqual({ '06': VISITED_FILL_COLOR, '32': NOT_VISITED_FILL_COLOR });
+    expect(screen.getByTestId('places-in-view-summary')).toHaveTextContent('1 of 2 visited.');
     expect(screen.getByTestId('visited-state-item-06')).toHaveTextContent('California');
     expect(screen.getByTestId('not-visited-state-item-32')).toHaveTextContent('Nevada');
-    // Every state is listed, not just the two in the response.
-    expect(screen.getByTestId('not-visited-states-list').children).toHaveLength(50);
+    expect(screen.getByTestId('not-visited-states-list').children).toHaveLength(1);
+  });
+
+  it('updates the lists when the map moves, leaving out drawn places off screen', async () => {
+    const map = await renderReadyMapView();
+    expect(screen.getByTestId('not-visited-state-item-06')).toBeInTheDocument();
+
+    // California's square is at longitudes 0 to 0.5, Nevada's at 1 to 1.5.
+    map.bounds = { ...MAP_BOUNDS, west: 0.75 };
+    act(() => map.trigger('idle'));
+
+    expect(featureIds(map.data)).toEqual(['06', '32']);
+    expect(screen.queryByTestId('not-visited-state-item-06')).toBeNull();
+    expect(screen.getByTestId('not-visited-state-item-32')).toBeInTheDocument();
+    expect(screen.getByTestId('places-in-view-summary')).toHaveTextContent('0 of 1 visited.');
+  });
+
+  it('shows no lists until boundaries are loaded', async () => {
+    mockBoundaries['us-state'] = { status: 'loading', featureCollection: null, retry: jest.fn() };
+    await renderReadyMapView();
+
+    expect(screen.queryByTestId('visited-states-lists')).toBeNull();
   });
 
   it('draws the response borders on a separate line layer, thicker for parent borders', async () => {
@@ -489,7 +544,7 @@ describe('MapView - county map', () => {
     expect(map.setOptions).toHaveBeenCalledWith({ minZoom: 5 });
   });
 
-  it('lists only the loaded counties, names them with their state, and highlights on hover', async () => {
+  it('lists the counties on screen, names them with their state, and highlights on hover', async () => {
     renderStore(useSelectedPlaceCategory).set('us-county');
     const map = await renderReadyMapView();
 

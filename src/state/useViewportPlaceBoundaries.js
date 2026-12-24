@@ -22,7 +22,11 @@ export function clearPlaceBoundariesCache() {
   responsesByCategory.clear();
 }
 
-function longitudeSegments(west, east) {
+/**
+ * A longitude range as one or two segments within -180..180. A range whose
+ * east is west of its west crosses the antimeridian.
+ */
+export function longitudeSegments(west, east) {
   return east >= west ? [{ west, east }] : [{ west, east: 180 }, { west: -180, east }];
 }
 

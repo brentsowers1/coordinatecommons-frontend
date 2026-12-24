@@ -207,10 +207,13 @@ test.describe('My Page sharing, signed in', () => {
           await expect(guestPage.getByTestId('visited-states-load-error')).not.toBeVisible();
           await waitForBoundaries(guestPage, guestTracker, placeCategory);
 
-          // County lists only show the counties in the current map area (at
-          // most 50 per list), so compare against My Page's count only for
-          // the categories that list every place.
-          if (placeCategory !== 'us-county') {
+          // The lists only cover the places on screen. The initial view shows
+          // every state, so compare against My Page's count only for states.
+          await expect(guestPage.getByTestId('places-in-view-summary')).toHaveText(
+            /^(\d+ of \d+ visited|No .+ in this view)\.$/,
+            { timeout: 10_000 }
+          );
+          if (placeCategory === 'us-state') {
             await expect(guestPage.locator('[data-testid^="visited-state-item-"]')).toHaveCount(
               counts[placeCategory],
               { timeout: 10_000 }

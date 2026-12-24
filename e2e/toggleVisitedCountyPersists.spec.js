@@ -145,19 +145,29 @@ async function expectHoverMatchesApi(page, tracker, { dx = 0, dy = 0 } = {}) {
 }
 
 /**
- * Asserts where the target county appears in the visited/not-visited lists
- * below the map. Each county list is capped at 50 tracker and a county map
- * area holds thousands of unvisited counties, so the not-visited list may
- * legitimately omit the target. The reliable signals are: a visited county
- * is in the (short) visited list, and an unvisited county never is.
+ * Asserts the target county is in the correct list below the map and not in
+ * the other. At `WORKING_ZOOM` few enough counties are on screen for the
+ * lists to name them.
  */
 async function expectCountyListsShow(page, visited) {
-  const visitedItem = page.getByTestId(`visited-state-item-${TARGET_COUNTY.placeId}`);
-  if (visited) {
-    await expect(visitedItem).toBeVisible({ timeout: 10_000 });
-  } else {
-    await expect(visitedItem).not.toBeVisible({ timeout: 10_000 });
-  }
+  const [shownList, otherList] = visited ? ['visited', 'not-visited'] : ['not-visited', 'visited'];
+  await expect(page.getByTestId(`${shownList}-state-item-${TARGET_COUNTY.placeId}`)).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId(`${otherList}-state-item-${TARGET_COUNTY.placeId}`)).not.toBeVisible();
+}
+
+/**
+ * At zoom 7 too many counties are on screen to name, so the lists count them
+ * per state instead. Asserts the target county's state row shows
+ * `visitedCount` visited counties.
+ */
+async function expectCountyStateRowShows(page, visitedCount) {
+  await expect(page.getByTestId('visited-states-list')).toHaveCount(0);
+  await expect(page.getByTestId(`places-in-view-parent-${TARGET_COUNTY.stateId}`).locator('td')).toHaveText(
+    new RegExp(`^${visitedCount} of \\d+$`),
+    { timeout: 10_000 }
+  );
 }
 
 test.describe('county borders while zooming and panning', () => {
@@ -194,12 +204,13 @@ test.describe('county borders while zooming and panning', () => {
     const targetAtZoom7 = await targetCountyPosition(page);
     await page.mouse.click(targetAtZoom7.x, targetAtZoom7.y);
     await expect(page.getByTestId('state-info-panel-content')).toHaveText(expectedInfoPanelText(true));
-    await expectCountyListsShow(page, true);
+    await expectCountyStateRowShows(page, 1);
     await expectPolygonColor(page, targetAtZoom7, VISITED_FILL_COLOR);
 
     await zoomCountyMapTo(page, tracker, WORKING_ZOOM);
     await expectCountyBordersPainted(page, tracker, { label: `at zoom ${WORKING_ZOOM}` });
     await expectPolygonColor(page, await targetCountyPosition(page), VISITED_FILL_COLOR);
+    await expectCountyListsShow(page, true);
 
     // --- Pan far beyond the API's buffered coverage ----------------------
     // Back out to zoom 7 so that three long drags (about 16 degrees of
@@ -247,7 +258,7 @@ test.describe('county borders while zooming and panning', () => {
     const targetAfterPanBack = await targetCountyPosition(page);
     await page.mouse.click(targetAfterPanBack.x, targetAfterPanBack.y);
     await expect(page.getByTestId('state-info-panel-content')).toHaveText(expectedInfoPanelText(false));
-    await expectCountyListsShow(page, false);
+    await expectCountyStateRowShows(page, 0);
     await expectPolygonColor(page, targetAfterPanBack, NOT_VISITED_FILL_COLOR);
 
     // --- The county map cannot be zoomed out below zoom 5 ----------------

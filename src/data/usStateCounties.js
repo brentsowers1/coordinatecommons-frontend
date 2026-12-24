@@ -38,11 +38,12 @@ export function stateForCountyPlaceId(countyPlaceId) {
 
 /**
  * Every county, named with its state's abbreviation ("Fairfax County, VA"),
- * in catalog order.
+ * with its state's place ID as `parentId`, in catalog order.
  *
- * @type {Array<{ placeId: string, name: string }>}
+ * @type {Array<{ placeId: string, name: string, parentId: string }>}
  */
 export const US_COUNTY_PLACES = countyCatalog.places.map(({ placeId, name, parentId }) => ({
   placeId,
   name: `${name}, ${STATE_BY_ID.get(parentId).abbreviation}`,
+  parentId,
 }));

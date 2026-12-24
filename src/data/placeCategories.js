@@ -18,11 +18,13 @@ import { US_COUNTY_PLACES } from './usStateCounties';
  * @property {string} placeNoun - What one place is called, e.g. "state".
  * @property {number} minimumZoom - Lowest map zoom the boundaries are
  *   served for.
- * @property {Array<{ placeId: string, name: string }>} places - Every place,
- *   with its display name.
+ * @property {Array<{ placeId: string, name: string, parentId?: string }>} places -
+ *   Every place, with its display name and, in a category with a
+ *   `parentCategory`, the place ID of its parent.
  * @property {number} totalCount - Number of places in the category.
- * @property {boolean} listsViewportPlaces - Whether the lists below the map
- *   show only the places loaded for the map area, instead of every place.
+ * @property {string} [parentCategory] - The category the places' `parentId`
+ *   refers to. Below the map, too many places in view to list are counted
+ *   per parent instead.
  */
 
 function definition({ catalog, places = catalog.places, ...properties }) {
@@ -43,7 +45,6 @@ export const PLACE_CATEGORY_DEFINITIONS = [
     mapPath: '/states',
     placeNoun: 'state',
     catalog: usStateCatalog,
-    listsViewportPlaces: false,
   }),
   definition({
     placeCategory: 'us-county',
@@ -53,8 +54,7 @@ export const PLACE_CATEGORY_DEFINITIONS = [
     placeNoun: 'county',
     catalog: usCountyCatalog,
     places: US_COUNTY_PLACES,
-    // A map area at county zoom can hold thousands of counties.
-    listsViewportPlaces: true,
+    parentCategory: 'us-state',
   }),
   definition({
     placeCategory: 'country',
@@ -63,7 +63,6 @@ export const PLACE_CATEGORY_DEFINITIONS = [
     mapPath: '/countries',
     placeNoun: 'country',
     catalog: countryCatalog,
-    listsViewportPlaces: false,
   }),
 ];
 

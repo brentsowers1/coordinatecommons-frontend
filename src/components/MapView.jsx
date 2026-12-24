@@ -19,6 +19,8 @@ import {
 import { usePlaceVisitToggle, useVisitedPlacesLoader } from '../state/visitedPlaces';
 import { usePublicVisitedPlacesLoader } from '../state/usePublicVisitedPlacesLoader';
 import { useViewportPlaceBoundaries } from '../state/useViewportPlaceBoundaries';
+import { useMapViewport } from '../state/useMapViewport';
+import { placeBoxesFromFeatures, placeIdsInViewport } from './placesInView';
 
 // Geographic center of the contiguous United States. The map moves here
 // when it opens a category from a zoom below that category's minimum.
@@ -82,13 +84,17 @@ export function MapView({ onRequestLogin, onRequestSignUp, publicUsername } = {}
 
   const featureCollection = boundaries.featureCollection;
   const features = featureCollection?.features;
-  const listedPlaces = React.useMemo(() => {
-    if (!definition.listsViewportPlaces) {
-      return definition.places;
+  const viewport = useMapViewport(map);
+  const placeBoxes = React.useMemo(() => (features ? placeBoxesFromFeatures(features) : null), [features]);
+  // The catalog places drawn on screen, or null until there are boundaries
+  // and map bounds to compare.
+  const placesInView = React.useMemo(() => {
+    if (!placeBoxes || !viewport) {
+      return null;
     }
-    const loadedPlaceIds = new Set((features || []).map((feature) => feature.properties.placeId));
-    return definition.places.filter((place) => loadedPlaceIds.has(place.placeId));
-  }, [definition, features]);
+    const placeIds = placeIdsInViewport(placeBoxes, viewport);
+    return definition.places.filter((place) => placeIds.has(place.placeId));
+  }, [definition, placeBoxes, viewport]);
   const handlePlaceClick = usePlaceVisitToggle(placeCategory);
 
   const loginPrompt = isReadOnly ? null : (
@@ -146,11 +152,13 @@ export function MapView({ onRequestLogin, onRequestSignUp, publicUsername } = {}
       ) : null}
       <PlaceInfoPanel places={definition.places} visitedPlaceIds={visitedPlaceIds} readOnly={isReadOnly} />
       {loginPrompt}
-      <PlaceVisitStatusLists
-        placeCategory={placeCategory}
-        places={listedPlaces}
-        visitedPlaceIds={visitedPlaceIds}
-      />
+      {placesInView ? (
+        <PlaceVisitStatusLists
+          placeCategory={placeCategory}
+          places={placesInView}
+          visitedPlaceIds={visitedPlaceIds}
+        />
+      ) : null}
       {(isReadOnly || session) && visitedPlaces.status === 'error' ? (
         <div role="alert" data-testid="visited-states-load-error">
           <p>
