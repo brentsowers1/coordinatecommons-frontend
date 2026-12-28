@@ -1,6 +1,7 @@
 // The top navigation, shown on every page whether or not anyone is signed in.
-// Links have real URLs so they can be bookmarked or opened in a new tab; a
-// normal click navigates within the app instead.
+// Links have real URLs so they can be bookmarked or opened in a new tab. A
+// normal click navigates within the app for app routes; the About link loads
+// the preserved static page.
 import { useSession } from '../state/sharedState';
 import { NAVIGATION_PLACE_CATEGORIES, getPlaceCategory } from '../data/placeCategories';
 import { useSessionActionCommand } from '../state/session';
@@ -65,6 +66,11 @@ export function TopNav({
         <li>
           <a href="/mypage" onClick={handleMyPageClick} data-testid="nav-my-page-link">
             My Page
+          </a>
+        </li>
+        <li>
+          <a href="/about/" data-testid="nav-about-link">
+            About
           </a>
         </li>
         {NAVIGATION_LINKS.map(({ placeCategory, navigationLabel, mapPath }) => (

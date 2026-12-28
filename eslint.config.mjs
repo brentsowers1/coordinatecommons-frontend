@@ -15,7 +15,9 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['node_modules/**', 'dist/**', 'coverage/**'],
+    // public/ contains preserved third-party legacy site files that Vite copies
+    // unchanged; it is not application source and must not be linted.
+    ignores: ['node_modules/**', 'dist/**', 'coverage/**', 'public/**'],
   },
 
   // Base recommended rules (applies to every linted file below).

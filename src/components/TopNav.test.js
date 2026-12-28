@@ -90,10 +90,12 @@ describe('TopNav', () => {
     expect(onNavigateToMyPage).toHaveBeenCalledTimes(1);
   });
 
-  it('renders Counties, States, and Countries as direct map links', () => {
+  it('renders About, Counties, States, and Countries as direct links', () => {
     setUpSharedState();
     renderTopNav(<TopNav onRequestLogin={jest.fn()} />);
 
+    expect(screen.getByTestId('nav-about-link')).toHaveAttribute('href', '/about/');
+    expect(screen.getByTestId('nav-about-link')).toHaveTextContent('About');
     expect(screen.getByTestId('nav-us-county-link')).toHaveAttribute('href', '/counties');
     expect(screen.getByTestId('nav-us-county-link')).toHaveTextContent('Counties');
     expect(screen.getByTestId('nav-us-state-link')).toHaveAttribute('href', '/states');

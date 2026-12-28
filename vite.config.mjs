@@ -1,6 +1,36 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// Vite's SPA fallback runs before a public directory's index.html is selected.
+// Map each preserved legacy page directory to its static entry page in
+// development, matching S3 website hosting in production.
+const LEGACY_STATIC_PAGE_DIRECTORIES = new Set([
+  '/about',
+  '/aboutmytrips',
+  '/googlestaticmap',
+  '/mortgagecalculator',
+  '/rentorbuy',
+  '/twitterscour',
+]);
+
+function serveLegacyStaticPagesInDevelopment() {
+  return {
+    name: 'serve-legacy-static-pages-in-development',
+    configureServer(server) {
+      server.middlewares.use((request, _response, next) => {
+        if (request.url) {
+          const [pathname, query] = request.url.split('?', 2);
+          const normalizedPath = pathname.replace(/\/+$/, '');
+          if (LEGACY_STATIC_PAGE_DIRECTORIES.has(normalizedPath)) {
+            request.url = `${normalizedPath}/index.html${query ? `?${query}` : ''}`;
+          }
+        }
+        next();
+      });
+    },
+  };
+}
+
 // JSX lives only in `.jsx` files, which @vitejs/plugin-react handles without
 // extra loader configuration.
 //
@@ -16,10 +46,10 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
   return {
-    plugins: [react()],
-    // Relative asset URLs, so the build also works when served from a
-    // subdirectory.
-    base: './',
+    plugins: [serveLegacyStaticPagesInDevelopment(), react()],
+    // The production site serves the application from the domain root. Root-relative
+    // bundle URLs also work when a visitor loads a nested client-side route directly.
+    base: '/',
     define: {
       global: 'globalThis',
       'process.env.VISIT_RECORD_API_BASE_URL': JSON.stringify(
