@@ -2,17 +2,12 @@
 <html>
 <head>
 <title>Coordinate Commons</title>
-<script async defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDRY1U5VsSThTsCbLZm0AeH-j5xCfuAewc&callback=loadMap"
-  type="text/javascript"></script>
 <script src="/javascripts/mailto.js" type="text/javascript"></script>
-<script src="/javascripts/maps.js" type="text/javascript"></script>
 <link href='//fonts.googleapis.com/css?family=Molengo' rel='stylesheet' type='text/css' />
 <link href='//fonts.googleapis.com/css?family=Droid+Sans' rel='stylesheet' type='text/css' />
 <link href="/stylesheets/styles.css" rel="stylesheet" type="text/css" />
 </head>
-<body onload="mailTo(); loadMap();">
-<script src="//www.google.com/jsapi?key=notsupplied-wizard"
-    type="text/javascript"></script>
+<body onload="mailTo();">
 
   <div style="position: relative; height: 240px;">
     <div style="position: absolute; top: 20px; left: 20px; opacity: 0.5;">
@@ -31,11 +26,31 @@
     <div class="big_molengo" style="position:absolute; left: 200px; top: 138px;">
       ommons
     </div>
-    <div style="float:right; width: 320px; height: 240px;" id="map_canvas"></div>
-
   </div>
-  <p>I'm Brent Sowers, a web application developer from Fairfax, VA.  This page links all of my public profiles and the public projects that I've worked on.
+  <p>
+    Coordinate Commons is an interactive map for keeping track of the countries, U.S. states, and U.S. counties you have visited. You can explore boundaries, mark places as visited, and see your progress. Create an account to save your records and share your maps, or use the site as a guest.
+  </p>
+  <p>
+    So what does "visited" mean? Generally, it's considered that if you drive, bike, walk, or take a train through it, you've visited. Flying over generally doesn't count. For all - an airport layover is generally not considered a visit. But, there are no strict rules here - use this however you want to track!
+  </p>
+  <p>
+    So why do this? If you enjoy traveling, it's cool to show people where all you've been, and this site allows it.
+  </p>
+  <p>
+    County tracking in particular is a fun way to make road trips more interesting, and to find many new places to visit! Rather than simply taking the boring interstate highways from place to place, you can find much more interesting and scenic ways to get from place to place by trying to drive through as many counties as you can. If you like taking road trips, tracking counties gives so much more to plan for and enjoy!
+  </p>
+
+  <h2>Who Built This Site?</h2>
+  <p>
+    I'm Brent Sowers, a web application developer from Fairfax, VA. Around 2015 or so, I found the site <a target="_blank" href="https://www.mob-rule.com/home">Mob Rule</a>, and it inspired me to track the counties I have visited. I have made it a goal to visit as many counties as possible, and I plan trips around counties I have never visited. I built Coordinate Commons as a side project to gain experience with technologies I do not use day to day at my job. Mob-rule.com is amazing, but I wanted to do more - in particular I wanted to add support for state and country tracking. I do have long term plans to add more generic "place tracking" capabilities beyond states, countries, and counties as well. So all of these factors combined, I decided to build Coordinate Commons.
+  </p>
+  <p>
+    I made the first version of this in early 2021, that didn't have counties, just states and countries. It sat, functioning but not worked on, for years, until in 2026 I decided to recreate the site purely with AI coding using Claude and Kiro (using Opus and GPT models). That's when I added counties.
+  </p>
   <h2>My Projects</h2>
+  <p>
+    But this is not my only project - here are links to all of my public profiles and the public projects that I've worked on.
+  </p>
   <table cellpadding="10">
     <tr>
       <td align="center">
@@ -55,7 +70,7 @@
     <tr>
       <td align="center" valign="top">
         <a href="/">Coordinate Commons application</a><br />
-        A web application that I am currently developing to save places that you've visited.<br />
+        You're here!<br />
         <a target="_blank" href="https://github.com/brentsowers1/coordinatecommons">Front end source code</a><br />
         <a target="_blank" href="https://github.com/brentsowers1/coordinatecommons-backend">Back end source code</a>
       </td>
