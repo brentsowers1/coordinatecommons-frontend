@@ -81,9 +81,31 @@
   }
 
   @media (max-width: 600px) {
+    /* Keep the static About-page navigation aligned with the app header: all
+     * links retain their full labels but fit in one compact row on phones. */
+    .site-header {
+      padding: 0.25rem 0.5rem;
+    }
+
     .site-header nav {
-      align-items: flex-start;
-      flex-direction: column;
+      align-items: center;
+      gap: 0.2rem;
+    }
+
+    .site-wordmark {
+      flex: none;
+      font-size: clamp(0.65rem, 3vw, 0.85rem);
+    }
+
+    .site-nav-links {
+      flex: 1;
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      min-width: 0;
+      gap: 0;
+      font-size: clamp(0.55rem, 2.6vw, 0.75rem);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
     }
 
     .about-page-logo {

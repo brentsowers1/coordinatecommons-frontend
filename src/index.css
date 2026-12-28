@@ -97,16 +97,109 @@
 /* Keep the map useful on a phone without hiding all content below it at the
  * top of the page. Dynamic viewport units account for mobile browser chrome. */
 @media (max-width: 600px) {
-  /* Pico lays a nav's two direct lists side by side. Stack the wordmark and
-   * navigation rows on phones, then let the links wrap within the viewport. */
+  /* Keep every main-navigation link reachable without making the header a
+   * second row. The compact spacing and fluid type scale fit even a 320px
+   * viewport while links retain their full, unambiguous labels. */
+  .site-header {
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+  }
+
   nav[data-testid='top-nav'] {
-    display: block;
+    align-items: center;
+    gap: 0.2rem;
+    font-size: clamp(0.55rem, 2.6vw, 0.75rem);
+    letter-spacing: -0.01em;
+    --pico-nav-element-spacing-vertical: 0.25rem;
+    --pico-nav-element-spacing-horizontal: 0;
+    --pico-nav-link-spacing-vertical: 0.25rem;
+    --pico-nav-link-spacing-horizontal: 0.08rem;
   }
 
   nav[data-testid='top-nav'] > ul {
-    flex-wrap: wrap;
-    justify-content: center;
-    max-width: 100%;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  nav[data-testid='top-nav'] > ul:last-child {
+    flex: 1;
+    justify-content: space-between;
+  }
+
+  .site-wordmark {
+    flex: none;
+    font-size: clamp(0.65rem, 3vw, 0.85rem);
+  }
+
+  /* The three summary rows become compact cards. The category and actions
+   * span the available width, keeping every action visible without a
+   * horizontal table scroll. */
+  .my-page-summary-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .my-page-summary-table,
+  .my-page-summary-table tbody,
+  .my-page-summary-table tr,
+  .my-page-summary-table th,
+  .my-page-summary-table td {
+    display: block;
+  }
+
+  .my-page-summary-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 0.75rem;
+    border: var(--pico-border-width) solid var(--pico-table-border-color);
+    border-radius: var(--pico-border-radius);
+  }
+
+  .my-page-summary-table tbody th {
+    grid-column: 1 / -1;
+    padding: 0.4rem 0.5rem;
+    font-weight: 700;
+  }
+
+  .my-page-summary-table tbody td {
+    min-width: 0;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .my-page-summary-table tbody td:nth-child(2)::before {
+    content: 'Visited';
+  }
+
+  .my-page-summary-table tbody td:nth-child(3)::before {
+    content: 'Total';
+  }
+
+  .my-page-summary-table tbody td:nth-child(4)::before {
+    content: 'Percent';
+  }
+
+  .my-page-summary-table tbody td:nth-child(n + 2):nth-child(-n + 4)::before {
+    display: block;
+    color: var(--pico-muted-color);
+    font-size: 0.7rem;
+  }
+
+  .my-page-summary-table tbody td:last-child {
+    grid-column: 1 / -1;
+    padding: 0.4rem 0.5rem;
+  }
+
+  /* Preserve the county-by-state table's columns while containing its width
+   * to its own horizontal scroller instead of widening the whole page. */
+  .sticky-header-table {
+    display: block;
+    overflow-x: auto;
   }
 
   .google-map-canvas {

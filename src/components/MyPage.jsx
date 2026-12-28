@@ -228,7 +228,7 @@ export function MyPage({
       {session ? null : (
         <LoginPromptBanner onRequestLogin={onRequestLogin} onRequestSignUp={onRequestSignUp} />
       )}
-      <table>
+      <table className="my-page-summary-table">
         <caption>Visited places</caption>
         <thead>
           <tr>
