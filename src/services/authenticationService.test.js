@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 // login() calls the real amazon-cognito-identity-js SDK, so we mock the SDK
 // to control CognitoUser.prototype.authenticateUser's callback behavior

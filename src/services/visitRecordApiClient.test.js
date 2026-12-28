@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { PLACE_CATEGORIES } from '../data/placeCategories';
 import { getAuthorizationToken } from './authenticationService';
 import {

@@ -8,7 +8,7 @@ module.exports = {
   // e2e/ holds the Playwright suite, whose *.spec.js files would otherwise
   // match testMatch.
   testPathIgnorePatterns: ['/node_modules/', '<rootDir>/e2e/'],
-  // make-shared-state-hook ships untranspiled ESM, so babel-jest has to
-  // transform it like the app's own source.
-  transformIgnorePatterns: ['/node_modules/(?!make-shared-state-hook/)'],
+  // make-shared-state-hook and fast-check ship untranspiled ESM, so babel-jest
+  // has to transform them like the app's own source.
+  transformIgnorePatterns: ['/node_modules/(?!make-shared-state-hook/|fast-check/)'],
 };
