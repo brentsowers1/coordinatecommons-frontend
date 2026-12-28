@@ -1,0 +1,53 @@
+import { render, screen, fireEvent } from '@testing-library/react';
+
+jest.mock('./MapView', () => ({
+  MapView: ({ publicUsername }) => (
+    <div data-testid="mock-public-map-page">{publicUsername}</div>
+  ),
+}));
+
+import { PublicPlacesPage } from './PublicPlacesPage';
+
+describe('PublicPlacesPage', () => {
+  it('names the public owner and place type in the heading', () => {
+    render(<PublicPlacesPage username="alice" placeCategory="us-county" />);
+
+    expect(
+      screen.getByRole('heading', { name: "alice's visited US Counties" })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('mock-public-map-page')).toHaveTextContent('alice');
+  });
+
+  it('shows guest login and sign-up links that navigate to their respective pages', () => {
+    const onRequestLogin = jest.fn();
+    const onRequestSignUp = jest.fn();
+    render(
+      <PublicPlacesPage
+        username="alice"
+        placeCategory="us-state"
+        showSignUpPrompt
+        onRequestLogin={onRequestLogin}
+        onRequestSignUp={onRequestSignUp}
+      />
+    );
+
+    const loginLink = screen.getByTestId('public-places-login-link');
+    const signUpLink = screen.getByTestId('public-places-signup-link');
+    expect(loginLink).toHaveAttribute('href', '/login');
+    expect(loginLink).toHaveTextContent('Log in');
+    expect(signUpLink).toHaveAttribute('href', '/signup');
+    expect(signUpLink).toHaveTextContent('sign up for your own account');
+
+    expect(fireEvent.click(loginLink)).toBe(false);
+    expect(fireEvent.click(signUpLink)).toBe(false);
+    expect(onRequestLogin).toHaveBeenCalledTimes(1);
+    expect(onRequestSignUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the sign-up prompt by default', () => {
+    render(<PublicPlacesPage username="alice" placeCategory="country" />);
+
+    expect(screen.queryByTestId('public-places-login-link')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('public-places-signup-link')).not.toBeInTheDocument();
+  });
+});

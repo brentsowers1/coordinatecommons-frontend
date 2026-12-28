@@ -1,12 +1,22 @@
-// Configuration data needed by the front end application. None of this data is secret, it's all needed in front end code.
-const config = {
-  googleMapsApiKey: 'AIzaSyDRY1U5VsSThTsCbLZm0AeH-j5xCfuAewc',
-  cognito: {
-    userPoolId: 'us-east-1_67Tq0YnGG',
-    userPoolClientId: '7ibqfgt5tq9u3o82ivc9kablpj',
-    region: 'us-east-1'
-  },
-  lambdaBaseUrl: 'https://c5z7agn2o8.execute-api.us-east-1.amazonaws.com/prod'
-};
+// Environment-specific settings, read from environment variables at build
+// time (vite.config.mjs substitutes them) with local-development fallbacks.
+// None of these are secrets: the Google Maps API key and Cognito app client
+// ID are always visible to the browser.
 
-export default config;
+export const config = {
+  visitRecordApiBaseUrl:
+    process.env.VISIT_RECORD_API_BASE_URL || 'https://api.example.com/prod',
+  // The backend stack's PlaceBoundariesEndpoint output. Requests append
+  // `/<placeCategory>`.
+  placeBoundariesApiUrl:
+    process.env.PLACE_BOUNDARIES_API_URL ||
+    'https://re6wjp0g60.execute-api.us-east-1.amazonaws.com/backend/place-boundaries',
+  googleMaps: {
+    apiKey: process.env.GOOGLE_MAPS_API_KEY || '',
+  },
+  cognito: {
+    userPoolId: process.env.COGNITO_USER_POOL_ID || '',
+    clientId: process.env.COGNITO_CLIENT_ID || '',
+    region: process.env.COGNITO_REGION || 'us-east-1',
+  },
+};

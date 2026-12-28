@@ -1,17 +1,208 @@
-body {
-  font-family: sans-serif;
+/* Nunito (Google Fonts) as the app's font.
+ *
+ * Vite hoists this @import to the top of the bundled stylesheet, as CSS
+ * requires, even though this file is bundled after Pico's CSS. This file is
+ * imported after Pico, so this :root block wins over Pico's :root defaults.
+ *
+ * Pico's element rules read --pico-font-family, so Nunito is prepended there
+ * with Pico's own sans-serif stack as the fallback. Code still renders in
+ * monospace because Pico's `pre, code, kbd, samp` rule sets the variable
+ * with a more specific selector.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap');
+
+:root {
+  --pico-font-family: "Nunito", var(--pico-font-family-sans-serif);
 }
 
-.list-group-item {
-  word-wrap: break-word;
+.site-wordmark {
+  color: var(--pico-primary);
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
-.extra-padding {
-  padding-top: 5px;
-  padding-bottom: 5px;
+/* The selected map category must remain distinct from the other navigation
+ * links without depending only on color. */
+.place-type-nav-link[aria-current='page'] {
+  color: var(--pico-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-.big-padding {
-  padding-top: 10px;
-  padding-bottom: 10px;
+/* The top menu bar stays at the top of the viewport on every page that shows
+ * it. It needs an opaque background and a high z-index so page content and
+ * map controls scroll underneath it. AuthGate publishes its height as
+ * --site-header-height. */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  background-color: var(--pico-background-color);
+}
+
+/* Keep a long table's column headings visible while its rows scroll. The
+ * opaque background stops rows from showing through the pinned heading, and
+ * the box-shadow stands in for the bottom border, which does not travel with
+ * a sticky cell in collapsed-border tables. They pin just below the menu bar. */
+.sticky-header-table thead th {
+  position: sticky;
+  top: var(--site-header-height, 0px);
+  z-index: 1;
+  background-color: var(--pico-background-color);
+  box-shadow: inset 0 calc(var(--pico-border-width) * -1) 0 var(--pico-table-border-color);
+}
+
+/* My Page's Share Link for signed-out visitors: greyed out and not clickable,
+ * with an explanation that appears on hover or keyboard focus. */
+.disabled-share-link-wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.disabled-share-link {
+  color: var(--pico-muted-color);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.disabled-share-link-message {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  width: max-content;
+  max-width: 16rem;
+  border: var(--pico-border-width) solid var(--pico-muted-border-color);
+  border-radius: var(--pico-border-radius);
+  background-color: var(--pico-card-background-color);
+  box-shadow: var(--pico-card-box-shadow);
+  color: var(--pico-color);
+  font-size: 0.875rem;
+  text-align: left;
+  white-space: normal;
+}
+
+.google-map-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 480px;
+}
+
+/* Keep the map useful on a phone without hiding all content below it at the
+ * top of the page. Dynamic viewport units account for mobile browser chrome. */
+@media (max-width: 600px) {
+  /* Keep every main-navigation link reachable without making the header a
+   * second row. The compact spacing and fluid type scale fit even a 320px
+   * viewport while links retain their full, unambiguous labels. */
+  .site-header {
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+  }
+
+  nav[data-testid='top-nav'] {
+    align-items: center;
+    gap: 0.2rem;
+    font-size: clamp(0.55rem, 2.6vw, 0.75rem);
+    letter-spacing: -0.01em;
+    --pico-nav-element-spacing-vertical: 0.25rem;
+    --pico-nav-element-spacing-horizontal: 0;
+    --pico-nav-link-spacing-vertical: 0.25rem;
+    --pico-nav-link-spacing-horizontal: 0.08rem;
+  }
+
+  nav[data-testid='top-nav'] > ul {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  nav[data-testid='top-nav'] > ul:last-child {
+    flex: 1;
+    justify-content: space-between;
+  }
+
+  .site-wordmark {
+    flex: none;
+    font-size: clamp(0.65rem, 3vw, 0.85rem);
+  }
+
+  /* The three summary rows become compact cards. The category and actions
+   * span the available width, keeping every action visible without a
+   * horizontal table scroll. */
+  .my-page-summary-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .my-page-summary-table,
+  .my-page-summary-table tbody,
+  .my-page-summary-table tr,
+  .my-page-summary-table th,
+  .my-page-summary-table td {
+    display: block;
+  }
+
+  .my-page-summary-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 0.75rem;
+    border: var(--pico-border-width) solid var(--pico-table-border-color);
+    border-radius: var(--pico-border-radius);
+  }
+
+  .my-page-summary-table tbody th {
+    grid-column: 1 / -1;
+    padding: 0.4rem 0.5rem;
+    font-weight: 700;
+  }
+
+  .my-page-summary-table tbody td {
+    min-width: 0;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .my-page-summary-table tbody td:nth-child(2)::before {
+    content: 'Visited';
+  }
+
+  .my-page-summary-table tbody td:nth-child(3)::before {
+    content: 'Total';
+  }
+
+  .my-page-summary-table tbody td:nth-child(4)::before {
+    content: 'Percent';
+  }
+
+  .my-page-summary-table tbody td:nth-child(n + 2):nth-child(-n + 4)::before {
+    display: block;
+    color: var(--pico-muted-color);
+    font-size: 0.7rem;
+  }
+
+  .my-page-summary-table tbody td:last-child {
+    grid-column: 1 / -1;
+    padding: 0.4rem 0.5rem;
+  }
+
+  /* Preserve the county-by-state table's columns while containing its width
+   * to its own horizontal scroller instead of widening the whole page. */
+  .sticky-header-table {
+    display: block;
+    overflow-x: auto;
+  }
+
+  .google-map-canvas {
+    min-height: 55dvh;
+  }
 }

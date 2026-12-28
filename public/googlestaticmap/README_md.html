@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+<meta charset="UTF-8">
+
+<title>README - RDoc Documentation</title>
+
+<script type="text/javascript">
+  var rdoc_rel_prefix = "./";
+</script>
+
+<script src="./js/jquery.js"></script>
+<script src="./js/darkfish.js"></script>
+
+<link href="./css/fonts.css" rel="stylesheet">
+<link href="./css/rdoc.css" rel="stylesheet">
+
+
+
+<body id="top" role="document" class="file">
+<nav role="navigation">
+  <div id="project-navigation">
+    <div id="home-section" role="region" title="Quick navigation" class="nav-section">
+  <h2>
+    <a href="./index.html" rel="home">Home</a>
+  </h2>
+
+  <div id="table-of-contents-navigation">
+    <a href="./table_of_contents.html#pages">Pages</a>
+    <a href="./table_of_contents.html#classes">Classes</a>
+    <a href="./table_of_contents.html#methods">Methods</a>
+  </div>
+</div>
+
+    <div id="search-section" role="search" class="project-section initially-hidden">
+  <form action="#" method="get" accept-charset="utf-8">
+    <div id="search-field-wrapper">
+      <input id="search-field" role="combobox" aria-label="Search"
+             aria-autocomplete="list" aria-controls="search-results"
+             type="text" name="search" placeholder="Search" spellcheck="false"
+             title="Type to search, Up and Down to navigate, Enter to load">
+    </div>
+
+    <ul id="search-results" aria-label="Search Results"
+        aria-busy="false" aria-expanded="false"
+        aria-atomic="false" class="initially-hidden"></ul>
+  </form>
+</div>
+
+  </div>
+
+  
+<div class="nav-section">
+  <h3>Table of Contents</h3>
+
+  <ul class="link-list" role="directory">
+    <li><a href="#label-googlestaticmap+gem">googlestaticmap gem</a>
+    <li><a href="#label-Examples-3A">Examples:</a>
+    <li><a href="#label-Compatibility">Compatibility</a>
+    <li><a href="#label-Author">Author</a>
+    <li><a href="#label-Feedback">Feedback</a>
+    <li><a href="#label-License">License</a>
+  </ul>
+</div>
+
+
+  <div id="project-metadata">
+    <div id="fileindex-section" class="nav-section">
+  <h3>Pages</h3>
+
+  <ul class="link-list">
+  
+    <li><a href="./Gemfile.html">Gemfile</a>
+  
+    <li><a href="./Gemfile_lock.html">Gemfile.lock</a>
+  
+    <li><a href="./History_txt.html">History</a>
+  
+    <li><a href="./LICENSE.html">LICENSE</a>
+  
+    <li><a href="./README_md.html">README</a>
+  
+    <li><a href="./Rakefile.html">Rakefile</a>
+  
+    <li><a href="./googlestaticmap_gemspec.html">googlestaticmap.gemspec</a>
+  
+  </ul>
+</div>
+
+  </div>
+</nav>
+
+<main role="main" aria-label="Page README.md">
+
+<h1 id="label-googlestaticmap+gem">googlestaticmap gem<span><a href="#label-googlestaticmap+gem">&para;</a> <a href="#top">&uarr;</a></span></h1>
+
+<p>This gem is on Rubygems, simply type “gem install googlestaticmap” to
+install it.</p>
+
+<p>Available on github at <a
+href="http://github.com/brentsowers1/googlestaticmap">github.com/brentsowers1/googlestaticmap</a></p>
+
+<p>Class for generating URLs for and downloading static maps from the Google
+Maps Static API service. <a href="GoogleStaticMap.html">GoogleStaticMap</a>
+is the main class to use, instantiate it, set the attributes to what you
+want, and call url on the instance to get the URL to download the map from.
+You can also call get_map to actually download the map from Google, return
+the bytes, and optionally write the image to a file.</p>
+
+<h2 id="label-Examples-3A">Examples:<span><a href="#label-Examples-3A">&para;</a> <a href="#top">&uarr;</a></span></h2>
+
+<p>Get a simple static map centered at Washington, DC, with the default size
+(500 x 350), zoomed to level 11. image will be the binary data of the map</p>
+
+<pre class="ruby"><span class="ruby-identifier">require</span> <span class="ruby-string">&#39;googlestaticmap&#39;</span>
+<span class="ruby-identifier">map</span> = <span class="ruby-constant">GoogleStaticMap</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">zoom</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">11</span>, :<span class="ruby-identifier">center</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-constant">MapLocation</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">address</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;Washington, DC&quot;</span>))
+<span class="ruby-identifier">image</span> = <span class="ruby-identifier">map</span>.<span class="ruby-identifier">get_map</span>
+</pre>
+
+<p>Get the URL of the image described in the previous example, so you can
+insert this URL as the src of an img element on an HTML page</p>
+
+<pre class="ruby"><span class="ruby-identifier">require</span> <span class="ruby-string">&#39;googlestaticmap&#39;</span>
+<span class="ruby-identifier">map</span> = <span class="ruby-constant">GoogleStaticMap</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">zoom</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">11</span>, :<span class="ruby-identifier">center</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-constant">MapLocation</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">address</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;Washington, DC&quot;</span>))
+<span class="ruby-identifier">image_url</span> = <span class="ruby-identifier">map</span>.<span class="ruby-identifier">url</span>(:<span class="ruby-identifier">auto</span>)
+</pre>
+
+<p>When using the url function you can force the final url to use http or
+https:</p>
+
+<pre class="ruby"><span class="ruby-identifier">image_url</span> = <span class="ruby-identifier">map</span>.<span class="ruby-identifier">url</span>(<span class="ruby-string">&#39;http&#39;</span>)
+</pre>
+
+<p>Get a map with blue markers at the White House and the Supreme Court,
+zoomed the closest that the map can be with both markers visible, at the
+default size. image will be the binary data of the map</p>
+
+<pre class="ruby"><span class="ruby-identifier">require</span> <span class="ruby-string">&#39;googlestaticmap&#39;</span>
+<span class="ruby-identifier">map</span> = <span class="ruby-constant">GoogleStaticMap</span>.<span class="ruby-identifier">new</span>
+<span class="ruby-identifier">map</span>.<span class="ruby-identifier">markers</span> <span class="ruby-operator">&lt;&lt;</span> <span class="ruby-constant">MapMarker</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">color</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;blue&quot;</span>, :<span class="ruby-identifier">location</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-constant">MapLocation</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">address</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;1600 Pennsylvania Ave., Washington, DC&quot;</span>))
+<span class="ruby-identifier">map</span>.<span class="ruby-identifier">markers</span> <span class="ruby-operator">&lt;&lt;</span> <span class="ruby-constant">MapMarker</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">color</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;blue&quot;</span>, :<span class="ruby-identifier">location</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-constant">MapLocation</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">address</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;1 1st Street Northeast, Washington, DC&quot;</span>))
+<span class="ruby-identifier">image</span> = <span class="ruby-identifier">map</span>.<span class="ruby-identifier">get_map</span>
+</pre>
+
+<p>Get a GIF satellite map, with a size of 640 x 480, with a semi transparent
+green box drawn around a set of 4 coordinates, with the box outline solid,
+centered at the middle of the box, written out to the file map.gif:</p>
+
+<pre class="ruby"><span class="ruby-identifier">require</span> <span class="ruby-string">&#39;googlestaticmap&#39;</span>
+<span class="ruby-identifier">map</span> = <span class="ruby-constant">GoogleStaticMap</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">maptype</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;satellite&quot;</span>, :<span class="ruby-identifier">format</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;gif&quot;</span>, :<span class="ruby-identifier">width</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">640</span>, :<span class="ruby-identifier">height</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">480</span>)
+<span class="ruby-identifier">poly</span> = <span class="ruby-constant">MapPolygon</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">color</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;0x00FF00FF&quot;</span>, :<span class="ruby-identifier">fillcolor</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;0x00FF0060&quot;</span>)
+<span class="ruby-identifier">poly</span>.<span class="ruby-identifier">points</span> <span class="ruby-operator">&lt;&lt;</span> <span class="ruby-constant">MapLocation</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">latitude</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">38.8</span>, :<span class="ruby-identifier">longitude</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">-77.5</span>)
+<span class="ruby-identifier">poly</span>.<span class="ruby-identifier">points</span> <span class="ruby-operator">&lt;&lt;</span> <span class="ruby-constant">MapLocation</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">latitude</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">38.8</span>, :<span class="ruby-identifier">longitude</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">-76.9</span>)
+<span class="ruby-identifier">poly</span>.<span class="ruby-identifier">points</span> <span class="ruby-operator">&lt;&lt;</span> <span class="ruby-constant">MapLocation</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">latitude</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">39.2</span>, :<span class="ruby-identifier">longitude</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">-76.9</span>)
+<span class="ruby-identifier">poly</span>.<span class="ruby-identifier">points</span> <span class="ruby-operator">&lt;&lt;</span> <span class="ruby-constant">MapLocation</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">latitude</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">39.2</span>, :<span class="ruby-identifier">longitude</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">-77.5</span>)
+<span class="ruby-identifier">poly</span>.<span class="ruby-identifier">points</span> <span class="ruby-operator">&lt;&lt;</span> <span class="ruby-constant">MapLocation</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">latitude</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">38.8</span>, :<span class="ruby-identifier">longitude</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">-77.5</span>)
+<span class="ruby-identifier">map</span>.<span class="ruby-identifier">paths</span> <span class="ruby-operator">&lt;&lt;</span> <span class="ruby-identifier">poly</span>
+<span class="ruby-identifier">map</span>.<span class="ruby-identifier">get_map</span>(<span class="ruby-string">&quot;map.gif&quot;</span>)
+</pre>
+
+<p>If you&#39;re working behind a proxy, create the map object this way:</p>
+
+<pre class="ruby"><span class="ruby-identifier">map</span> = <span class="ruby-constant">GoogleStaticMap</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">proxy_address=</span><span class="ruby-operator">&gt;</span><span class="ruby-string">&#39;my.proxy.host&#39;</span>, :<span class="ruby-identifier">proxy_port=</span><span class="ruby-operator">&gt;</span><span class="ruby-value">8080</span>, :<span class="ruby-identifier">width</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">640</span>, :<span class="ruby-identifier">height</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-value">480</span>)
+</pre>
+
+<p>If you have a public API key for tracking usage (<a
+href="https://developers.google.com/maps/documentation/staticmaps/#api_key">developers.google.com/maps/documentation/staticmaps/#api_key</a>):</p>
+
+<pre class="ruby"><span class="ruby-identifier">map</span> = <span class="ruby-constant">GoogleStaticMap</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">api_key</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;my_api_key&quot;</span>)
+</pre>
+
+<p>If you are a Maps For Businesses customer with a client ID and private key
+(<a
+href="https://developers.google.com/maps/documentation/business/webservices/#client_id">developers.google.com/maps/documentation/business/webservices/#client_id</a>)
+(note that you cannot set an api_key if you want to use client_id and
+private_key):</p>
+
+<pre class="ruby"><span class="ruby-identifier">map</span> = <span class="ruby-constant">GoogleStaticMap</span>.<span class="ruby-identifier">new</span>(:<span class="ruby-identifier">client_id</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;my_client_id&quot;</span>, :<span class="ruby-identifier">private_key</span> =<span class="ruby-operator">&gt;</span> <span class="ruby-string">&quot;my_private_key&quot;</span>)
+</pre>
+
+<p>You can also specify a channel for better tracking if you are a Maps For
+Businesses customer (<a
+href="https://developers.google.com/maps/documentation/business/clientside/quota#usage_reports">developers.google.com/maps/documentation/business/clientside/quota#usage_reports</a>):</p>
+
+<pre class="ruby"><span class="ruby-identifier">map</span>.<span class="ruby-identifier">channel</span> = <span class="ruby-string">&quot;Tracking channel&quot;</span>
+</pre>
+
+<h2 id="label-Compatibility">Compatibility<span><a href="#label-Compatibility">&para;</a> <a href="#top">&uarr;</a></span></h2>
+
+<p>This has been tested and is working with Ruby 1.9.3, 2.0.0, 2.1.1, 2.1.10,
+2.2.6, 2.3.7, 2.4.4, 2.5.1, and the latest JRuby.</p>
+
+<h2 id="label-Author">Author<span><a href="#label-Author">&para;</a> <a href="#top">&uarr;</a></span></h2>
+
+<p>Brent Sowers (<a
+href="mailto:brent@coordinatecommons.com">brent@coordinatecommons.com</a>)</p>
+
+<h2 id="label-Feedback">Feedback<span><a href="#label-Feedback">&para;</a> <a href="#top">&uarr;</a></span></h2>
+
+<p>To post comments about this gem, go to my blog posting at <a
+href="http://www.brentsowers.com/2010/08/gem-for-getting-google-static-maps.html">www.brentsowers.com/2010/08/gem-for-getting-google-static-maps.html</a>.
+Contributions are also welcome! Fork the repo and issue a pull request, and
+I&#39;ll review it.</p>
+
+<h2 id="label-License">License<span><a href="#label-License">&para;</a> <a href="#top">&uarr;</a></span></h2>
+
+<p>googlestaticmap is released under the <a
+href="http://www.opensource.org/licenses/MIT">MIT License</a>. You&#39;re
+free to do whatever you want with this.</p>
+</main>
+
+
+
+<footer id="validator-badges" role="contentinfo">
+  <p><a href="http://validator.w3.org/check/referer">Validate</a>
+  <p>Generated by <a href="http://docs.seattlerb.org/rdoc/">RDoc</a> 4.2.1.
+  <p>Based on <a href="http://deveiate.org/projects/Darkfish-RDoc/">Darkfish</a> by <a href="http://deveiate.org">Michael Granger</a>.
+</footer>
+

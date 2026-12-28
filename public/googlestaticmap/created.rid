@@ -1,0 +1,17 @@
+Sun, 05 Aug 2018 21:54:24 -0400
+./googlestaticmap.rb	Sun, 22 Jan 2017 16:36:16 -0500
+./README.md	Sun, 05 Aug 2018 21:44:45 -0400
+./Rakefile	Sun, 22 Jan 2017 16:36:16 -0500
+./History.txt	Sun, 05 Aug 2018 21:44:45 -0400
+./test/tc_map_path_and_polygon.rb	Sun, 22 Jan 2017 16:36:16 -0500
+./test/tc_helper.rb	Sun, 05 Mar 2017 10:35:26 -0500
+./test/tc_google_static_map.rb	Sun, 05 Aug 2018 21:44:45 -0400
+./test/tc_map_location.rb	Sun, 22 Jan 2017 16:36:16 -0500
+./test/tc_map_marker.rb	Sun, 05 Aug 2018 21:44:45 -0400
+./googlestaticmap.gemspec	Sun, 05 Aug 2018 21:44:45 -0400
+./LICENSE	Sun, 22 Jan 2017 16:36:16 -0500
+./Gemfile	Sun, 22 Jan 2017 16:36:16 -0500
+./lib/googlestaticmap.rb	Sun, 05 Aug 2018 21:44:45 -0400
+./lib/googlestaticmap_helper.rb	Sun, 05 Mar 2017 10:29:10 -0500
+./example.rb	Sun, 22 Jan 2017 16:36:16 -0500
+./Gemfile.lock	Sun, 05 Mar 2017 10:36:19 -0500

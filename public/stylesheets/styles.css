@@ -1,0 +1,44 @@
+body {
+  font-family: 'Droid Sans', 'Times New Roman', 'Times', serif;
+}
+
+.huge {
+  font-size: 185%;
+  color: SeaGreen;
+  font-weight: bold;
+}
+
+.huge_molengo {
+  font-family: 'Molengo', arial, sans-serif;
+  font-size: 650%;
+  color: SeaGreen;
+  font-weight: bold;  
+}
+
+.big_molengo {
+  font-family: 'Molengo', arial, sans-serif;
+  font-size: 350%;
+  font-weight: bold;
+}
+
+h1 {
+  font-family: 'Molengo', arial, sans-serif;
+  font-size: 250%;
+}
+
+.padded {
+  padding: 5px 20px 5px 20px;
+}
+
+.ctr {
+  text-alignt: center;
+}
+
+.icon_img {
+  vertical-align: middle;
+}
+
+.blog_link {
+  vertical-align: middle;
+  display: inline;
+}

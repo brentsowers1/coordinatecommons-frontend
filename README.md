@@ -1,9 +1,111 @@
-This is the front end code for the Coordinate Commons application (https://www.coordinatecommons.com/app)
+# Coordinate Commons
 
-It's still in the very early stages. Read https://www.coordinatecommons.com/app/ and click About in the top bar for more infomation on what Coordinate Commons is.
+Coordinate Commons is a React single-page application for tracking places a person has visited. It displays interactive Google Maps boundaries for US counties, US states, and countries. Visitors can explore and mark places locally; signed-in users can save their visited-place records through the Coordinate Commons API and view totals on their My Page.
 
-From a technical perspective - this repo is a React application that also use the Google Maps Javascript API. It was started with create-react-app, and uses react-scripts to build and pacakge everything. The produced artifacts are then pushed to an S3 bucket for www.coordinatecommons.com that is mapped to a Cloudfront distribution. I manually run builds from my local machine. I'll be writing lambdas for the back end functionality and utilizing DynamoDB. Users and login sessions are managed with AWS Cognito. The back end is lambdas called through API Gateway, with DynamoDB for storage (DynamoDB not yet implemented). This uses the full AWS serverless stack. You can see the back end code at https://github.com/brentsowers1/coordinatecommons-backend.
+This is served at https://www.coordinatecommons.com/.
 
-I'm doing this to get more hands on coding experience with React, and more hands on experience with lambdas, node, and AWS technologies. I am a software engineering manager, and have written much code in my years. In the past 5+ years I've managed teams that are building functionality in React, and have managed teams that are doing a few things with lambdas. But I only have a little direct hands on experience coding myself with React, and haven't build any lambdas myself, so I'm doing this project to learn more about those technologies, and to have some fun coding! 
+This is the second version of the app - vibe coded with a combination of Claude Code and Kiro on and off throughout 2025 and 2026. THis mostly used Claude Sonnet 5.0 in the early stages, then GPT Luna and Terra 5.6 later. The code for the original version that I built manually in 2020 and 2021 is at https://github.com/brentsowers1/coordinatecommons-frontend. The lambdas that this calls are up at https://github.com/brentsowers1/coordinatecommons-backend.
 
-To read more about me, visit https://www.coordinatecommons.com.
+## Prerequisites
+
+- Node.js **20.19.0 or later**, or **22.12.0 or later**
+- npm (included with Node.js)
+- A Google Maps JavaScript API key
+- Coordinate Commons Cognito and Visit Record API settings if you need sign-in and saved-visit functionality
+
+## Setup
+
+1. Clone the repository and open its directory.
+2. Install the locked dependency versions:
+
+   ```sh
+   npm ci
+   ```
+
+3. Copy `.env.example` to `.env` (or `.env.local`) and replace the example values:
+
+   ```sh
+   cp .env.example .env
+   ```
+
+   Configure these values:
+
+   | Variable | Purpose |
+   | --- | --- |
+   | `VISIT_RECORD_API_BASE_URL` | Base URL for the Visit Record API. |
+   | `PLACE_BOUNDARIES_API_URL` | Place-boundaries endpoint: the backend stack's `PlaceBoundariesEndpoint` output. |
+   | `GOOGLE_MAPS_API_KEY` | Google Maps JavaScript API key. |
+   | `COGNITO_USER_POOL_ID` | AWS Cognito user pool ID. |
+   | `COGNITO_CLIENT_ID` | AWS Cognito app client ID. |
+   | `COGNITO_REGION` | AWS region for the user pool. Defaults to `us-east-1`. |
+
+   The Maps key is client-visible by design. Restrict it by HTTP referrer in Google Cloud Console. A production-only key will not work from `localhost`; for local development, place a key that permits `localhost` in `.env.development.local`. That file overrides the Maps key for `npm run dev` and the end-to-end suite without being used by a production build.
+
+4. Start the development server:
+
+   ```sh
+   npm run dev
+   ```
+
+   Vite prints the local URL, normally `http://localhost:5173`.
+
+## npm commands
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Generates client catalogs, then starts the Vite development server with hot module replacement. |
+| `npm test` | Generates client catalogs, then runs the Jest unit and component test suite. |
+| `npm run lint` | Lints the project with ESLint. |
+| `npm run build` | Runs catalog generation and ESLint, then creates an optimized production build with the bundle guard. |
+| `npm run build:e2e` | Creates the production-style build with development environment settings for Playwright. |
+| `npm run preview` | Serves the existing production build locally. Run `npm run build` first. |
+| `npm run test:e2e` | Builds the app in development mode, serves the built files on port 5173, and runs the Playwright end-to-end suite in Chromium. |
+
+## End-to-end testing
+
+The Playwright tests are real integration tests. They load the live Google Maps JavaScript API, the place-boundaries API and the Visit Record API, and sign in through Cognito. They mark and unmark real visited states and counties for the test account. Use a dedicated test account, not a personal account.
+
+| Spec | Covers | Needs credentials |
+| --- | --- | --- |
+| `toggleVisitedStatePersists.spec.js` | Marking a US state, persistence across reloads, My Page counts | Yes |
+| `toggleVisitedCountyPersists.spec.js` | Marking a US county, persistence, My Page county table, shared county view | Yes |
+| `toggleVisitedCountyPersists.spec.js` (borders) | County and state borders, hover and marks while zooming, panning and crossing the minimum zoom | No |
+| `myPageSharing.spec.js` | My Page Edit, View and Share Link actions, and what a signed-out visitor sees on a shared link | Yes, except the unknown-user tests |
+
+The suite serves the app on port 5173, not Vite preview's default 4173. The county and CORS-preflight Lambdas accept only the origins in the SAM template's `AllowedOrigins` parameter (the production domains, `http://localhost:5173` and `http://127.0.0.1:5173`). Any other origin makes every county request fail. Stop `npm run dev` before running the suite, since both use that port.
+
+The backend is behind an AWS WAF rule of about 300 requests per source IP per 5 minutes. A full run makes roughly 90 counted requests plus CORS preflights, so **three or four runs within five minutes get your IP blocked**. A blocked request gets a 403 with no CORS headers, which the browser reports only as `net::ERR_FAILED`, so tests fail with errors like "Your visited places could not be loaded". Before anything runs, `e2e/globalSetup.js` makes one request and stops with an explanation if it gets a 403. If you hit the block, wait about five minutes without running anything, since every attempt while blocked extends it.
+
+The specs share one test account and change its data, so Playwright runs them one at a time. The run has a 6 minute ceiling (`globalTimeout` in `playwright.config.js`) and a full run normally takes about a minute.
+
+Shared links (`/places/<username>/<category>`) first look the username up through `GET /user-attribute-public`, which reads the backend's `UserAttributes` table. The test account needs a row there, which is created only by `POST /user-attribute`. Without it the shared-link steps fail up front with a message saying so.
+
+Before the first run, install Playwright's Chromium browser:
+
+```sh
+npx playwright install chromium
+```
+
+Create `e2e/.env.e2e-credentials.local` from its example file and provide credentials for the dedicated Cognito account:
+
+```sh
+cp e2e/.env.e2e-credentials.example e2e/.env.e2e-credentials.local
+```
+
+Then run:
+
+```sh
+npm run test:e2e
+```
+
+The test also needs the application settings described in [Setup](#setup), including a `GOOGLE_MAPS_API_KEY` that allows requests from `http://localhost:5173`. Put that local-development key in `.env.development.local`.
+
+## Production build
+
+Create the static production files with:
+
+```sh
+npm run build
+```
+
+Deploy the contents of `dist/` to a static host. The application reads its configuration at build time, so set the required environment values before building for each deployment environment.

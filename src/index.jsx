@@ -1,29 +1,20 @@
-import { createRoot } from 'react-dom/client';
+// Browser entry point. Jest tests import `App` directly instead.
+
+// Pico.css goes first so any app styles can override it. The bare specifier
+// resolves to the package's `main` field, css/pico.min.css.
+import '@picocss/pico';
+
+// App styles. Imported after Pico so its :root variables take precedence.
 import './index.css';
-import 'bootstrap/dist/css/bootstrap.min.css';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import NavHeader from './components/NavHeader';
-import MyPage from './components/MyPage';
-import Places from './components/Places';
-import About from './components/About';
-import Signin from './components/Signin';
-import Signup from './components/Signup';
-import Logout from './components/Logout';
 
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './components/App';
 
-const root = createRoot(document.getElementById('root'));
+const container = document.getElementById('root');
+const root = createRoot(container);
 root.render(
-  <Router basename='/app'>
-    <NavHeader />
-    <Routes>
-      <Route path='/' element={<Places />} />
-      <Route path='/places/:username/:placeType' element={<Places />} />
-      <Route path='/mypage/:username' element={<MyPage />} />
-      <Route path='/about' element={<About />} />
-      <Route path='/signin' element={<Signin />} />
-      <Route path='/logout' element={<Logout />} />
-      <Route path='/signup' element={<Signup />} />
-      <Route path='/verify' element={<Signup verify={true} />} />
-    </Routes>
-  </Router>
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
 );

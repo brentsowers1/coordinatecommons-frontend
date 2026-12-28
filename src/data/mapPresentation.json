@@ -1,0 +1,6 @@
+{
+  "initialCenter": { "lat": 44, "lng": -100 },
+  "initialZoom": 3,
+  "visitedFillColor": "#2e7d32",
+  "notVisitedFillColor": "#9e9e9e"
+}
