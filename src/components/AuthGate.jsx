@@ -209,6 +209,7 @@ export function AuthGate() {
       <header className="container site-header" ref={headerRef}>
         <TopNav
           onNavigateToMyPage={() => navigate({ page: 'mypage' })}
+          isMyPageActive={route.page === 'mypage'}
           onNavigateToPlaceCategory={(placeCategory) => navigate({ page: 'map', placeCategory })}
           activePlaceCategory={route.page === 'map' ? route.placeCategory || 'us-state' : null}
           onRequestLogin={requestLogin}

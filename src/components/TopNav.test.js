@@ -70,7 +70,7 @@ afterEach(() => {
 });
 
 describe('TopNav', () => {
-  it('renders Coordinate Commons as a non-clickable wordmark and calls the My Page navigation callback', () => {
+  it('renders Coordinate Commons as a home link and calls the My Page navigation callback', () => {
     setUpSharedState();
     const onNavigateToMyPage = jest.fn();
     renderTopNav(
@@ -83,7 +83,7 @@ describe('TopNav', () => {
     const wordmark = screen.getByTestId('site-wordmark');
     expect(wordmark.tagName).toBe('STRONG');
     expect(wordmark).toHaveTextContent('Coordinate Commons');
-    expect(screen.queryByTestId('nav-home-link')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nav-home-link')).toHaveAttribute('href', '/');
 
     fireEvent.click(screen.getByTestId('nav-my-page-link'));
 
@@ -103,6 +103,21 @@ describe('TopNav', () => {
     expect(screen.getByTestId('nav-country-link')).toHaveAttribute('href', '/countries');
     expect(screen.getByTestId('nav-country-link')).toHaveTextContent('Countries');
     expect(screen.queryByText('My Places')).not.toBeInTheDocument();
+  });
+
+  it('marks My Page as current only when it is active', () => {
+    setUpSharedState();
+    const { rerender } = renderTopNav(<TopNav isMyPageActive onRequestLogin={jest.fn()} />);
+
+    expect(screen.getByTestId('nav-my-page-link')).toHaveAttribute('aria-current', 'page');
+
+    rerender(
+      <SessionActionsProvider>
+        <TopNav onRequestLogin={jest.fn()} />
+      </SessionActionsProvider>
+    );
+
+    expect(screen.getByTestId('nav-my-page-link')).not.toHaveAttribute('aria-current');
   });
 
   it.each([

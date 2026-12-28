@@ -1,7 +1,6 @@
 // The top navigation, shown on every page whether or not anyone is signed in.
-// Links have real URLs so they can be bookmarked or opened in a new tab. A
-// normal click navigates within the app for app routes; the About link loads
-// the preserved static page.
+// Links have real URLs so they can be bookmarked or opened in a new tab; a
+// normal click navigates within the app instead.
 import { useSession } from '../state/sharedState';
 import { NAVIGATION_PLACE_CATEGORIES, getPlaceCategory } from '../data/placeCategories';
 import { useSessionActionCommand } from '../state/session';
@@ -11,6 +10,7 @@ const NAVIGATION_LINKS = NAVIGATION_PLACE_CATEGORIES.map(getPlaceCategory);
 /**
  * @param {Object} props
  * @param {() => void} [props.onNavigateToMyPage]
+ * @param {boolean} [props.isMyPageActive] - whether My Page is the current page.
  * @param {(placeCategory: string) => void} [props.onNavigateToPlaceCategory]
  * @param {string | null} [props.activePlaceCategory] - the category of the
  *   map being shown, highlighted in the links.
@@ -18,6 +18,7 @@ const NAVIGATION_LINKS = NAVIGATION_PLACE_CATEGORIES.map(getPlaceCategory);
  */
 export function TopNav({
   onNavigateToMyPage,
+  isMyPageActive = false,
   onNavigateToPlaceCategory = () => {},
   activePlaceCategory = null,
   onRequestLogin,
@@ -58,13 +59,21 @@ export function TopNav({
       <ul>
         <li>
           <strong className="site-wordmark" data-testid="site-wordmark">
-            Coordinate Commons
+            <a href="/" data-testid="nav-home-link">
+              Coordinate Commons
+            </a>
           </strong>
         </li>
       </ul>
       <ul>
         <li>
-          <a href="/mypage" onClick={handleMyPageClick} data-testid="nav-my-page-link">
+          <a
+            href="/mypage"
+            onClick={handleMyPageClick}
+            aria-current={isMyPageActive ? 'page' : undefined}
+            className="place-type-nav-link"
+            data-testid="nav-my-page-link"
+          >
             My Page
           </a>
         </li>

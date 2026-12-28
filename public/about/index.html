@@ -6,14 +6,118 @@
 <link href='//fonts.googleapis.com/css?family=Molengo' rel='stylesheet' type='text/css' />
 <link href='//fonts.googleapis.com/css?family=Droid+Sans' rel='stylesheet' type='text/css' />
 <link href="/stylesheets/styles.css" rel="stylesheet" type="text/css" />
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    margin: 0 -8px 1.5rem;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid #d0d0d0;
+    background: #fff;
+    font-family: Arial, sans-serif;
+  }
+
+  .site-header nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .site-wordmark {
+    color: SeaGreen;
+    font-size: 1.1rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .site-wordmark a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .site-wordmark a:hover,
+  .site-wordmark a:focus {
+    text-decoration: underline;
+  }
+
+  .site-nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .site-nav-links a {
+    color: #1d5e3e;
+    text-decoration: none;
+  }
+
+  .site-nav-links a:hover,
+  .site-nav-links a:focus {
+    text-decoration: underline;
+  }
+
+  .site-nav-links a[aria-current='page'] {
+    font-weight: bold;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .about-page-logo {
+    position: relative;
+    height: 240px;
+  }
+
+  .about-page-logo .compass {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    opacity: 0.5;
+  }
+
+  @media (max-width: 600px) {
+    .site-header nav {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .about-page-logo {
+      transform: scale(0.8);
+      transform-origin: top left;
+      margin-bottom: -48px;
+    }
+
+    table {
+      display: block;
+      overflow-x: auto;
+    }
+  }
+</style>
 </head>
 <body onload="mailTo();">
+  <header class="site-header">
+    <nav aria-label="Main">
+      <strong class="site-wordmark"><a href="/">Coordinate Commons</a></strong>
+      <ul class="site-nav-links">
+        <li><a href="/mypage">My Page</a></li>
+        <li><a href="/about/" aria-current="page">About</a></li>
+        <li><a href="/counties">Counties</a></li>
+        <li><a href="/states">States</a></li>
+        <li><a href="/countries">Countries</a></li>
+        <li><a href="/login">Log in</a></li>
+      </ul>
+    </nav>
+  </header>
 
-  <div style="position: relative; height: 240px;">
-    <div style="position: absolute; top: 20px; left: 20px; opacity: 0.5;">
-      <img src="/images/Windrose-small.png" width="192" height="192" />
+  <div class="about-page-logo">
+    <div class="compass">
+      <img src="/images/Windrose-small.png" width="192" height="192" alt="" />
     </div>
-
     <div class="huge_molengo" style="position: absolute; left: 20px; top: -20px;">
       C
     </div>
@@ -27,34 +131,22 @@
       ommons
     </div>
   </div>
+
   <p>
-    Coordinate Commons is an interactive map for keeping track of the countries, U.S. states, and U.S. counties you have visited. You can explore boundaries, mark places as visited, and see your progress. Create an account to save your records and share your maps, or use the site as a guest.
+    <a href="/">Coordinate Commons</a> is an interactive map for keeping track of the countries, U.S. states, and U.S. counties you have visited. You can explore boundaries, mark places as visited, and see your progress. Create an account to save your records and share your maps, or use the site as a guest.
   </p>
   <p>
-    So what does "visited" mean? Generally, it's considered that if you drive, bike, walk, or take a train through it, you've visited. Flying over generally doesn't count. For all - an airport layover is generally not considered a visit. But, there are no strict rules here - use this however you want to track!
-  </p>
-  <p>
-    So why do this? If you enjoy traveling, it's cool to show people where all you've been, and this site allows it.
-  </p>
-  <p>
-    County tracking in particular is a fun way to make road trips more interesting, and to find many new places to visit! Rather than simply taking the boring interstate highways from place to place, you can find much more interesting and scenic ways to get from place to place by trying to drive through as many counties as you can. If you like taking road trips, tracking counties gives so much more to plan for and enjoy!
+    I found <a target="_blank" href="https://www.mob-rule.com/home">Mob Rule</a>, and it inspired me to track the counties I have visited. I have made it a goal to visit as many counties as possible and plan trips around counties I have never visited. I am a software engineer, and I built Coordinate Commons as a side project to gain experience with technologies I do not use day to day at my job.
   </p>
 
-  <h2>Who Built This Site?</h2>
-  <p>
-    I'm Brent Sowers, a web application developer from Fairfax, VA. Around 2015 or so, I found the site <a target="_blank" href="https://www.mob-rule.com/home">Mob Rule</a>, and it inspired me to track the counties I have visited. I have made it a goal to visit as many counties as possible, and I plan trips around counties I have never visited. I built Coordinate Commons as a side project to gain experience with technologies I do not use day to day at my job. Mob-rule.com is amazing, but I wanted to do more - in particular I wanted to add support for state and country tracking. I do have long term plans to add more generic "place tracking" capabilities beyond states, countries, and counties as well. So all of these factors combined, I decided to build Coordinate Commons.
-  </p>
-  <p>
-    I made the first version of this in early 2021, that didn't have counties, just states and countries. It sat, functioning but not worked on, for years, until in 2026 I decided to recreate the site purely with AI coding using Claude and Kiro (using Opus and GPT models). That's when I added counties.
-  </p>
+  <h2>About Me</h2>
+  <p>I'm Brent Sowers, a web application developer from Fairfax, VA. This page links all of my public profiles and the public projects that I've worked on.</p>
+
   <h2>My Projects</h2>
-  <p>
-    But this is not my only project - here are links to all of my public profiles and the public projects that I've worked on.
-  </p>
   <table cellpadding="10">
     <tr>
       <td align="center">
-        <a href="/"><img src="/images/CoordinateCommonsScreenshot.png" width="300" /></a>
+        <a href="/"><img src="/images/CoordinateCommonsScreenshot.png" width="300" alt="Coordinate Commons application" /></a>
       </td>
       <td align="center" valign="bottom">
       </td>
@@ -70,7 +162,7 @@
     <tr>
       <td align="center" valign="top">
         <a href="/">Coordinate Commons application</a><br />
-        You're here!<br />
+        A web application that I am currently developing to save places that you've visited.<br />
         <a target="_blank" href="https://github.com/brentsowers1/coordinatecommons">Front end source code</a><br />
         <a target="_blank" href="https://github.com/brentsowers1/coordinatecommons-backend">Back end source code</a>
       </td>
@@ -96,34 +188,34 @@
         <a href="/rentorbuy/">Calculator to tell you if you should continue renting or buy a home (Google spreadsheet)</a>
       </td>
       <td align="center">
-        <a href="/mortgagecalculator/">Mortage, Down Payment, and Affordability Calculation (Google Spreadsheet)</a>
+        <a href="/mortgagecalculator/">Mortgage, Down Payment, and Affordability Calculation (Google Spreadsheet)</a>
       </td>
     </tr>
   </table>
 
   <h2>Blogs/Profiles</h2>
   <p>
-    <img class = "icon_img" width="32" height="32" src="/images/logo_blogger_40px_2x.png" />
+    <img class="icon_img" width="32" height="32" src="/images/logo_blogger_40px_2x.png" alt="" />
     <a target="_blank" href="https://www.brentsowers.com">brentsowers.com - My Tech Blog</a>
   </p>
   <p>
-    <img class = "icon_img" alt="My Awesome Vacations travel blog" width="32" height="32" src="/images/my_awesome_vacations.png" />
+    <img class="icon_img" alt="My Awesome Vacations travel blog" width="32" height="32" src="/images/my_awesome_vacations.png" />
     <a target="_blank" href="https://myawesome.vacations">My Awesome Vacations</a> - My AWS hosted travel blog about my vacations
   </p>
   <p>
-    <img class = "icon_img"  width="32" height="32" src="/images/x_logo.webp" />
+    <img class="icon_img" width="32" height="32" src="/images/x_logo.webp" alt="" />
     <a target="_blank" href="https://x.com/sowersb">My Twitter profile sowersb</a> - I almost never post here any more but used to post a lot of tech stuff.
   </p>
   <p>
-    <img class = "icon_img"  width="32" height="32" src="/images/linked_in.png" />
+    <img class="icon_img" width="32" height="32" src="/images/linked_in.png" alt="" />
     <a target="_blank" href="https://www.linkedin.com/in/brentsowers1">My LinkedIn Profile</a>
   </p>
   <p>
-    <img class = "icon_img"  width="32" height="32" src="/images/github-mark.png" />
+    <img class="icon_img" width="32" height="32" src="/images/github-mark.png" alt="" />
     <a target="_blank" href="https://github.com/brentsowers1">My open source code</a>
   </p>
   <p>
-    <img class = "icon_img"  width="32" height="32" src="/images/email.png" />
+    <img class="icon_img" width="32" height="32" src="/images/email.png" alt="" />
     <span id="mailTo"></span>
   </p>
 </body>
