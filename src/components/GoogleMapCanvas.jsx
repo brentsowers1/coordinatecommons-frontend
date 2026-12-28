@@ -75,6 +75,7 @@ function attachSharedMap(container, googleMaps) {
     const map = new googleMaps.Map(element, {
       center: INITIAL_MAP_CENTER,
       zoom: INITIAL_MAP_ZOOM,
+      zoomControl: true,
     });
     sharedMap = { googleMaps, element, map };
   } else {

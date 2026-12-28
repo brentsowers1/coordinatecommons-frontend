@@ -36,7 +36,11 @@ describe('GoogleMapCanvas', () => {
     const [element, options] = Map.mock.calls[0];
     expect(element.parentNode).toBe(container);
     expect(element.style.position).toBe('absolute');
-    expect(options).toEqual({ center: INITIAL_MAP_CENTER, zoom: INITIAL_MAP_ZOOM });
+    expect(options).toEqual({
+      center: INITIAL_MAP_CENTER,
+      zoom: INITIAL_MAP_ZOOM,
+      zoomControl: true,
+    });
     expect(onMapReady).toHaveBeenCalledTimes(1);
     expect(onMapReady).toHaveBeenCalledWith(Map.mock.instances[0]);
   });
