@@ -1,7 +1,7 @@
 import React from 'react';
 import { useSession, useVisitedPlaceIdsByCategory } from '../state/sharedState';
-import { useVisitedPlacesLoader } from '../state/visitedPlaces';
-import { PLACE_CATEGORY_DEFINITIONS, countVisitedPlaces } from '../data/placeCategories';
+import { useVisitedPlacesLoaders } from '../state/visitedPlaces';
+import { PLACE_CATEGORIES, PLACE_CATEGORY_DEFINITIONS, countVisitedPlaces } from '../data/placeCategories';
 import { computeCountyStateBreakdown, formatPercentVisited } from './computeCountyStateBreakdown';
 import { pathForRoute } from '../routing/routes';
 import { LoginPromptBanner } from './LoginPromptBanner';
@@ -213,14 +213,7 @@ export function MyPage({
 }) {
   const [session] = useSession();
   const [visitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
-  const usStateLoader = useVisitedPlacesLoader('us-state');
-  const usCountyLoader = useVisitedPlacesLoader('us-county');
-  const countryLoader = useVisitedPlacesLoader('country');
-  const loadStatusByCategory = {
-    'us-state': usStateLoader.status,
-    'us-county': usCountyLoader.status,
-    country: countryLoader.status,
-  };
+  const { statusByCategory: loadStatusByCategory } = useVisitedPlacesLoaders(PLACE_CATEGORIES);
 
   return (
     <section data-testid="my-page">

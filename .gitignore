@@ -1,5 +1,6 @@
 node_modules
 dist
+src/data/catalogs/generated/
 .env
 .env.local
 # Covers any mode-specific local env file (Vite's own convention), e.g.

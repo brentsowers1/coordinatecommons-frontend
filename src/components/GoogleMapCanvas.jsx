@@ -13,11 +13,12 @@
 // example in tests that do not stub it) only the empty container renders.
 import React from 'react';
 import { getGoogleMaps } from './useGoogleMapsLoader';
+import mapPresentation from '../data/mapPresentation.json';
 
 // Initial view: the continental US at a zoom that also shows Alaska and
-// Hawaii.
-export const INITIAL_MAP_CENTER = { lat: 44, lng: -100 };
-export const INITIAL_MAP_ZOOM = 3;
+// Hawaii. The same JSON contract is used by the Playwright suite.
+export const INITIAL_MAP_CENTER = mapPresentation.initialCenter;
+export const INITIAL_MAP_ZOOM = mapPresentation.initialZoom;
 
 export const MAP_HOLDER_ID = 'coordinate-commons-map-holder';
 

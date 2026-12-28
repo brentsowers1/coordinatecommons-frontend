@@ -18,8 +18,10 @@ jest.mock('../state/sharedState', () => ({
 
 const mockLoaderStatus = jest.fn(() => 'ready');
 jest.mock('../state/visitedPlaces', () => ({
-  useVisitedPlacesLoader: (placeCategory) => ({
-    status: mockLoaderStatus(placeCategory),
+  useVisitedPlacesLoaders: (placeCategories) => ({
+    statusByCategory: Object.fromEntries(
+      placeCategories.map((placeCategory) => [placeCategory, mockLoaderStatus(placeCategory)])
+    ),
     retry: jest.fn(),
   }),
 }));
@@ -166,7 +168,7 @@ describe('MyPage counts', () => {
   });
 
   it.each([
-    ['us-state', '1', '51', '2.0%'],
+    ['us-state', '2', '51', '3.9%'],
     ['us-county', '1', '3144', '<0.1%'],
     ['country', '0', '245', '0.0%'],
   ])(

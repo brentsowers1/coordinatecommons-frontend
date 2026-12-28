@@ -125,6 +125,7 @@ describe('Rapid category switching with out-of-order boundary responses (integra
     });
 
     render(<AuthGate />);
+    await waitFor(() => expect(document.getElementById(GOOGLE_MAPS_SCRIPT_ID)).not.toBeNull());
     await act(async () => {
       document.getElementById(GOOGLE_MAPS_SCRIPT_ID).onload();
     });

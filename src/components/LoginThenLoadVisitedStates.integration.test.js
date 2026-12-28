@@ -210,6 +210,7 @@ describe('logging in from the map (integration)', () => {
         <VisitedStateIdsProbe />
       </>
     );
+    await waitFor(() => expect(document.getElementById(GOOGLE_MAPS_SCRIPT_ID)).not.toBeNull());
     await settle(() => document.getElementById(GOOGLE_MAPS_SCRIPT_ID).onload());
     await waitFor(() => expect(map.fillColorOf('32')).toBe(NOT_VISITED_FILL_COLOR));
 
@@ -224,9 +225,10 @@ describe('logging in from the map (integration)', () => {
       accessToken: 'test-access-token',
       expiresAt: Date.now() + 3600000,
     });
-    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'alice' } });
+    const usernameInput = await screen.findByLabelText(/username/i);
+    fireEvent.change(usernameInput, { target: { value: 'alice' } });
     fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'correct-password' } });
-    const loginForm = screen.getByLabelText(/username/i).closest('form');
+    const loginForm = usernameInput.closest('form');
     fireEvent.click(within(loginForm).getByRole('button', { name: /log in/i }));
 
     await waitFor(() =>

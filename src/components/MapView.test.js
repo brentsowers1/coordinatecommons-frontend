@@ -41,6 +41,21 @@ jest.mock('../services/visitRecordApiClient', () => ({
   saveUserAttributes: jest.fn(),
 }));
 
+jest.mock('../data/placeCatalogs', () => {
+  const catalogs = {
+    'us-state': require('../data/catalogs/generated/us-state-places.json'),
+    'us-county': require('../data/catalogs/generated/us-county-places.json'),
+    country: require('../data/catalogs/generated/country-places.json'),
+  };
+  return {
+    usePlaceCatalog: (placeCategory) => ({
+      placeCategory,
+      status: 'ready',
+      places: catalogs[placeCategory],
+    }),
+  };
+});
+
 // The loader result per category; replaced by individual tests.
 let mockBoundaries;
 jest.mock('../state/useViewportPlaceBoundaries', () => ({

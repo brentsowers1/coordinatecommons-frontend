@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 
-jest.mock('./MapPage', () => ({
-  MapPage: ({ publicUsername }) => (
+jest.mock('./MapView', () => ({
+  MapView: ({ publicUsername }) => (
     <div data-testid="mock-public-map-page">{publicUsername}</div>
   ),
 }));

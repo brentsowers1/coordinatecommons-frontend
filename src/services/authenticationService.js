@@ -8,22 +8,20 @@ import {
   CognitoUserAttribute,
 } from 'amazon-cognito-identity-js';
 import { config } from '../config';
-
-const MAX_USERNAME_LENGTH = 128;
-const MAX_PASSWORD_LENGTH = 256;
-// 254 is the practical maximum length of an email address. The location limit
-// is this app's own choice.
-const MAX_EMAIL_LENGTH = 254;
-const MAX_LOCATION_LENGTH = 128;
+import {
+  MAX_EMAIL_LENGTH,
+  MAX_LOCATION_LENGTH,
+  MAX_PASSWORD_LENGTH,
+  MAX_USERNAME_LENGTH,
+  validateCredentials,
+  validateSignUpFields,
+} from './authenticationValidation';
 
 // Each Cognito round trip is abandoned after this long.
 const COGNITO_TIMEOUT_MS = 10000;
 
 // A token this close to expiring is refreshed before an API call uses it.
 const TOKEN_REFRESH_MARGIN_MS = 60 * 1000;
-
-// Catches obviously wrong input only. Cognito decides what it accepts.
-const SIMPLE_EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 
 let cachedUserPool = null;
 
@@ -79,26 +77,6 @@ async function withCognitoTimeout(promise) {
   } finally {
     clearTimeout(timeoutId);
   }
-}
-
-/**
- * Checks login fields without calling Cognito. Both values are trimmed first.
- *
- * @returns {{ valid: true } | { valid: false, reason: 'REQUIRED' | 'TOO_LONG' }}
- */
-export function validateCredentials(username, password) {
-  const trimmedUsername = typeof username === 'string' ? username.trim() : '';
-  const trimmedPassword = typeof password === 'string' ? password.trim() : '';
-  if (trimmedUsername.length === 0 || trimmedPassword.length === 0) {
-    return { valid: false, reason: 'REQUIRED' };
-  }
-  if (
-    trimmedUsername.length > MAX_USERNAME_LENGTH ||
-    trimmedPassword.length > MAX_PASSWORD_LENGTH
-  ) {
-    return { valid: false, reason: 'TOO_LONG' };
-  }
-  return { valid: true };
 }
 
 /**
@@ -216,44 +194,6 @@ export function signOutCurrentUser() {
 }
 
 /**
- * Checks sign-up fields without calling Cognito. All values are trimmed first,
- * and the first failing check is reported, in this order: REQUIRED, TOO_LONG,
- * INVALID_EMAIL, PASSWORD_MISMATCH. The optional location is not checked.
- *
- * @returns {{ valid: true } | { valid: false, reason: 'REQUIRED' | 'TOO_LONG' | 'INVALID_EMAIL' | 'PASSWORD_MISMATCH' }}
- */
-export function validateSignUpFields(username, email, password, confirmPassword) {
-  const trimmedUsername = typeof username === 'string' ? username.trim() : '';
-  const trimmedEmail = typeof email === 'string' ? email.trim() : '';
-  const trimmedPassword = typeof password === 'string' ? password.trim() : '';
-  const trimmedConfirmPassword =
-    typeof confirmPassword === 'string' ? confirmPassword.trim() : '';
-  if (
-    trimmedUsername.length === 0 ||
-    trimmedEmail.length === 0 ||
-    trimmedPassword.length === 0 ||
-    trimmedConfirmPassword.length === 0
-  ) {
-    return { valid: false, reason: 'REQUIRED' };
-  }
-  if (
-    trimmedUsername.length > MAX_USERNAME_LENGTH ||
-    trimmedEmail.length > MAX_EMAIL_LENGTH ||
-    trimmedPassword.length > MAX_PASSWORD_LENGTH ||
-    trimmedConfirmPassword.length > MAX_PASSWORD_LENGTH
-  ) {
-    return { valid: false, reason: 'TOO_LONG' };
-  }
-  if (!SIMPLE_EMAIL_PATTERN.test(trimmedEmail)) {
-    return { valid: false, reason: 'INVALID_EMAIL' };
-  }
-  if (trimmedPassword !== trimmedConfirmPassword) {
-    return { valid: false, reason: 'PASSWORD_MISMATCH' };
-  }
-  return { valid: true };
-}
-
-/**
  * Creates a Cognito account. The location is sent as `custom:location` only
  * when it is not blank. SignUpForm validates before calling this; input that
  * still fails validation is rejected as INVALID_PASSWORD.
@@ -326,4 +266,6 @@ export {
   MAX_PASSWORD_LENGTH,
   MAX_EMAIL_LENGTH,
   MAX_LOCATION_LENGTH,
+  validateCredentials,
+  validateSignUpFields,
 };

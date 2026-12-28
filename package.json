@@ -4,10 +4,13 @@
   "description": "This is the second version of the front end code for the Coordinate Commons application (https://www.coordinatecommons.com/app)",
   "main": "index.js",
   "scripts": {
-    "test": "jest --passWithNoTests",
+    "test": "npm run build:catalogs && jest --passWithNoTests",
     "lint": "eslint .",
-    "dev": "vite",
-    "build": "eslint . && vite build",
+    "build:catalogs": "node scripts/generateClientPlaceCatalogs.mjs",
+    "check:bundle": "node scripts/checkBundle.mjs",
+    "dev": "npm run build:catalogs && vite",
+    "build": "npm run build:catalogs && eslint . && vite build && npm run check:bundle",
+    "build:e2e": "npm run build:catalogs && eslint . && vite build --mode development && npm run check:bundle",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },

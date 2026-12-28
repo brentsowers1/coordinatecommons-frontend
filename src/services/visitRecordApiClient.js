@@ -10,7 +10,6 @@
 //     unreadable JSON.
 
 import { config } from '../config.js';
-import { getAuthorizationToken } from './authenticationService';
 
 const REQUEST_TIMEOUT_MS = 10000;
 
@@ -83,6 +82,8 @@ async function performRequest(init, url, authorizationToken) {
 }
 
 async function performAuthenticatedRequest(init, url, session) {
+  // Guest map use never needs Cognito. Load it only for a signed-in API call.
+  const { getAuthorizationToken } = await import('./authenticationService');
   return performRequest(init, url, await getAuthorizationToken(session));
 }
 

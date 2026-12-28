@@ -112,6 +112,18 @@ export default [
     },
   },
 
+  // Catalog generation and bundle-budget scripts run in Node as native ESM.
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
+
   // vite.config.mjs runs under Node too, but is native ESM (import/export).
   {
     files: ['vite.config.mjs'],

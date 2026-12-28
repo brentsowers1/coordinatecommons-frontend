@@ -53,10 +53,11 @@ This is the second version of the app - vibe coded with a combination of Claude 
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Starts the Vite development server with hot module replacement. |
-| `npm test` | Runs the Jest unit and component test suite. |
+| `npm run dev` | Generates client catalogs, then starts the Vite development server with hot module replacement. |
+| `npm test` | Generates client catalogs, then runs the Jest unit and component test suite. |
 | `npm run lint` | Lints the project with ESLint. |
-| `npm run build` | Runs ESLint, then creates an optimized production build in `dist/`. |
+| `npm run build` | Runs catalog generation and ESLint, then creates an optimized production build with the bundle guard. |
+| `npm run build:e2e` | Creates the production-style build with development environment settings for Playwright. |
 | `npm run preview` | Serves the existing production build locally. Run `npm run build` first. |
 | `npm run test:e2e` | Builds the app in development mode, serves the built files on port 5173, and runs the Playwright end-to-end suite in Chromium. |
 

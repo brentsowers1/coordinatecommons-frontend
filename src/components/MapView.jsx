@@ -5,6 +5,7 @@
 import React from 'react';
 import { useGoogleMapsLoader } from './useGoogleMapsLoader';
 import { getPlaceCategory } from '../data/placeCategories';
+import { usePlaceCatalog } from '../data/placeCatalogs';
 import { GoogleMapCanvas } from './GoogleMapCanvas';
 import { PlaceBoundaryOverlay } from './PlaceBoundaryOverlay';
 import { BoundaryLineOverlay } from './BoundaryLineOverlay';
@@ -60,6 +61,7 @@ export function MapView({ onRequestLogin, onRequestSignUp, publicUsername } = {}
   const mapScriptLoader = useGoogleMapsLoader();
   const [placeCategory] = useSelectedPlaceCategory();
   const definition = getPlaceCategory(placeCategory);
+  const { status: catalogStatus, places } = usePlaceCatalog(placeCategory);
   const { minimumZoom, placeNoun } = definition;
   const isReadOnly = Boolean(publicUsername);
   const [map, setMap] = React.useState(null);
@@ -93,8 +95,8 @@ export function MapView({ onRequestLogin, onRequestSignUp, publicUsername } = {}
       return null;
     }
     const placeIds = placeIdsInViewport(placeBoxes, viewport);
-    return definition.places.filter((place) => placeIds.has(place.placeId));
-  }, [definition, placeBoxes, viewport]);
+    return places.filter((place) => placeIds.has(place.placeId));
+  }, [placeBoxes, places, viewport]);
   const handlePlaceClick = usePlaceVisitToggle(placeCategory);
 
   const loginPrompt = isReadOnly ? null : (
@@ -150,12 +152,21 @@ export function MapView({ onRequestLogin, onRequestSignUp, publicUsername } = {}
           </button>
         </div>
       ) : null}
-      <PlaceInfoPanel places={definition.places} visitedPlaceIds={visitedPlaceIds} readOnly={isReadOnly} />
+      {catalogStatus === 'loading' ? (
+        <p role="status" data-testid="place-catalog-loading">Loading {placeNoun} names&hellip;</p>
+      ) : null}
+      {catalogStatus === 'error' ? (
+        <p role="alert" data-testid="place-catalog-error">{capitalize(placeNoun)} names could not be loaded.</p>
+      ) : null}
+      {catalogStatus === 'ready' ? (
+        <PlaceInfoPanel places={places} visitedPlaceIds={visitedPlaceIds} readOnly={isReadOnly} />
+      ) : null}
       {loginPrompt}
-      {placesInView ? (
+      {catalogStatus === 'ready' && placesInView ? (
         <PlaceVisitStatusLists
           placeCategory={placeCategory}
           places={placesInView}
+          allPlaces={places}
           visitedPlaceIds={visitedPlaceIds}
         />
       ) : null}

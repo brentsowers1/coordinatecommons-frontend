@@ -91,7 +91,7 @@ module.exports = defineConfig({
   // the actual environment mismatch between "production domain" and
   // "localhost preview server."
   webServer: {
-    command: `npm run build -- --mode development && npm run preview -- --port ${PREVIEW_PORT} --strictPort`,
+    command: `npm run build:e2e && npm run preview -- --port ${PREVIEW_PORT} --strictPort`,
     url: PREVIEW_URL,
     // The build step alone can take tens of seconds; this covers build +
     // preview server startup comfortably without being unreasonably long.

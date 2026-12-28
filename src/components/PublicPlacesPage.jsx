@@ -1,5 +1,5 @@
 import { getPlaceCategory } from '../data/placeCategories';
-import { MapPage } from './MapPage';
+import { MapView } from './MapView';
 
 /**
  * Shows another user's shared places for one category, without editing.
@@ -44,7 +44,7 @@ export function PublicPlacesPage({
           , to track places you&apos;ve visited!
         </p>
       ) : null}
-      <MapPage publicUsername={username} />
+      <MapView publicUsername={username} />
     </section>
   );
 }

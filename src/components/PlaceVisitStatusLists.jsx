@@ -7,6 +7,7 @@
 // Places are toggled on the map only; the lists have no click handling.
 import React from 'react';
 import { countVisitedPlaces, getPlaceCategory } from '../data/placeCategories';
+import { usePlaceCatalog } from '../data/placeCatalogs';
 import { partitionSortedPlaceBoundariesByVisited } from './partitionPlaceBoundariesByVisited';
 import { formatPercentVisited } from './computeCountyStateBreakdown';
 
@@ -50,14 +51,12 @@ const PlaceColumn = React.memo(function PlaceColumn({ heading, places, emptyText
  * all its places, on screen or not. Highest share visited first, then by
  * parent name.
  */
-function countPerParent(placeCategory, places, visitedPlaceIds, parentCategory) {
-  const parentNames = new Map(
-    getPlaceCategory(parentCategory).places.map(({ placeId, name }) => [placeId, name])
-  );
+function countPerParent(places, allPlaces, visitedPlaceIds, parentPlaces) {
+  const parentNames = new Map(parentPlaces.map(({ placeId, name }) => [placeId, name]));
   const countsByParentId = new Map(
     places.map(({ parentId }) => [parentId, { parentId, name: parentNames.get(parentId), visited: 0, total: 0 }])
   );
-  for (const { placeId, parentId } of getPlaceCategory(placeCategory).places) {
+  for (const { placeId, parentId } of allPlaces) {
     const counts = countsByParentId.get(parentId);
     if (!counts) {
       continue;
@@ -73,11 +72,15 @@ function countPerParent(placeCategory, places, visitedPlaceIds, parentCategory) 
   );
 }
 
-function ParentCountsTable({ placeCategory, places, visitedPlaceIds, parentCategory }) {
+function ParentCountsTable({ places, allPlaces, visitedPlaceIds, parentCategory }) {
+  const { places: parentPlaces, status } = usePlaceCatalog(parentCategory);
   const rows = React.useMemo(
-    () => countPerParent(placeCategory, places, visitedPlaceIds, parentCategory),
-    [placeCategory, places, visitedPlaceIds, parentCategory]
+    () => (status === 'ready' ? countPerParent(places, allPlaces, visitedPlaceIds, parentPlaces) : []),
+    [allPlaces, parentPlaces, places, status, visitedPlaceIds]
   );
+  if (status !== 'ready') {
+    return <p role="status">Loading {getPlaceCategory(parentCategory).navigationLabel.toLowerCase()}&hellip;</p>;
+  }
   return (
     <table data-testid="places-in-view-parents">
       <thead>
@@ -110,6 +113,7 @@ function ParentCountsTable({ placeCategory, places, visitedPlaceIds, parentCateg
 export const PlaceVisitStatusLists = React.memo(function PlaceVisitStatusLists({
   placeCategory,
   places,
+  allPlaces = places,
   visitedPlaceIds,
 }) {
   const { navigationLabel, placeNoun, parentCategory, totalCount } = getPlaceCategory(placeCategory);
@@ -165,8 +169,8 @@ export const PlaceVisitStatusLists = React.memo(function PlaceVisitStatusLists({
       <>
         {parentCategory ? (
           <ParentCountsTable
-            placeCategory={placeCategory}
             places={places}
+            allPlaces={allPlaces}
             visitedPlaceIds={visitedPlaceIds}
             parentCategory={parentCategory}
           />

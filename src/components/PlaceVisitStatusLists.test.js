@@ -3,9 +3,20 @@
 // otherwise counts per parent for counties and only the summary for others.
 
 import { render, screen, within } from '@testing-library/react';
+import statePlaces from '../data/catalogs/generated/us-state-places.json';
+import countyPlaces from '../data/catalogs/generated/us-county-places.json';
+import countryPlaces from '../data/catalogs/generated/country-places.json';
 
 import { MAXIMUM_LISTED_PLACES, PlaceVisitStatusLists } from './PlaceVisitStatusLists';
-import { getPlaceCategory } from '../data/placeCategories';
+jest.mock('../data/placeCatalogs', () => ({
+  usePlaceCatalog: (placeCategory) => ({
+    status: 'ready',
+    places:
+      placeCategory === 'us-state'
+        ? require('../data/catalogs/generated/us-state-places.json')
+        : [],
+  }),
+}));
 
 const PLACES = [
   { placeId: '06', name: 'California' },
@@ -20,8 +31,14 @@ function renderStateLists(visitedPlaceIds) {
 
 const summaryText = () => screen.getByTestId('places-in-view-summary').textContent;
 
+const catalogsByCategory = {
+  'us-state': statePlaces,
+  'us-county': countyPlaces,
+  country: countryPlaces,
+};
+
 /** The first `count` catalog places of a category, as MapView passes them. */
-const catalogPlaces = (placeCategory, count) => getPlaceCategory(placeCategory).places.slice(0, count);
+const catalogPlaces = (placeCategory, count) => catalogsByCategory[placeCategory].slice(0, count);
 
 describe('PlaceVisitStatusLists', () => {
   it('lists each place in exactly one column by visited status, under a one-line summary', () => {
@@ -98,7 +115,7 @@ describe('PlaceVisitStatusLists', () => {
 
   it('lists the states on screen with all their counties counted, highest share visited first, then by name', () => {
     const countiesOf = (stateId) =>
-      getPlaceCategory('us-county').places.filter(({ parentId }) => parentId === stateId);
+      countyPlaces.filter(({ parentId }) => parentId === stateId);
     // Catalog totals: Alabama 67, Alaska 30, Arizona 15, Arkansas 75.
     const alabama = countiesOf('01');
     const alaska = countiesOf('02');
@@ -116,6 +133,7 @@ describe('PlaceVisitStatusLists', () => {
         placeCategory="us-county"
         // Arkansas before Arizona, to show the name order is not the input order.
         places={[countiesOf('05')[0], ...alabama, countiesOf('04')[0], alaska[0]]}
+        allPlaces={countyPlaces}
         visitedPlaceIds={visitedPlaceIds}
       />
     );

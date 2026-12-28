@@ -1,4 +1,4 @@
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 
 import { getSessionGeneration, useSessionActions } from './session';
 import {
@@ -71,7 +71,7 @@ describe('useSessionActions', () => {
     expect(getSessionGeneration()).toBe(generation + 1);
   });
 
-  it('endSession signs out of Cognito and shows the marks saved in this browser again', () => {
+  it('ends the local session and asynchronously signs out of Cognito', async () => {
     setGuestPlaceVisited('us-state', '32', true);
     const { result } = renderHook(useAllState);
     act(() => result.current.seed({ session: ALICE }));
@@ -79,7 +79,7 @@ describe('useSessionActions', () => {
 
     act(() => result.current.endSession('SESSION_ENDED'));
 
-    expect(signOutCurrentUser).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(signOutCurrentUser).toHaveBeenCalledTimes(1));
     expect(result.current.state).toEqual({
       session: null,
       visited: { ...emptyPlaceIdsByCategory(), 'us-state': { '32': true } },

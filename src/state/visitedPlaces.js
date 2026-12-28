@@ -39,99 +39,112 @@ export function withPlace(placeIdsByCategory, placeCategory, placeId, included) 
 }
 
 /**
- * Loads the signed-in user's visited places for `placeCategory` into the
- * shared store, once per session. A signed-out visitor's marks are already in
- * the store, so the status is always 'ready' for them.
- *
- * @param {string} placeCategory
- * @param {boolean} [enabled] - false skips loading, e.g. while the map shows
- *   someone else's shared places.
- * @returns {{ status: 'loading' | 'ready' | 'error', retry: () => void }}
+ * Loads a collection of categories into the shared store once per session.
+ * One hook owns the category loop, so category-driven pages do not need one
+ * hook call and one status variable for every category they display.
  */
-export function useVisitedPlacesLoader(placeCategory, enabled = true) {
+export function useVisitedPlacesLoaders(placeCategories, enabled = true) {
   const [session] = useSession();
   const [loadStatusByCategory, setLoadStatusByCategory] = useVisitedPlacesLoadStatus();
   const [, setVisitedPlaceIdsByCategory] = useVisitedPlaceIdsByCategory();
   const [, setPendingPlaceIds] = usePendingPlaceIds();
   const { endSession } = useSessionActionCommand();
+  const categoriesKey = placeCategories.join('|');
+  const categories = React.useMemo(() => categoriesKey.split('|'), [categoriesKey]);
   const shouldLoad = Boolean(session) && enabled;
 
-  const load = React.useCallback(() => {
-    const generation = getSessionGeneration();
-    setLoadStatusByCategory((previous) => ({ ...previous, [placeCategory]: 'loading' }));
-    listVisitedPlaces(session, placeCategory).then(
-      (placeIds) => {
-        if (getSessionGeneration() !== generation) {
-          return;
-        }
-        // Reads the current pending places; returning `previous` changes
-        // nothing.
-        let pendingForCategory = {};
-        setPendingPlaceIds((previous) => {
-          pendingForCategory = previous[placeCategory] || {};
-          return previous;
-        });
-        setVisitedPlaceIdsByCategory((previous) => {
-          const loaded = toPlaceIdSet(placeIds);
-          // A click made while the list was loading keeps its on-screen value.
-          Object.keys(pendingForCategory).forEach((placeId) => {
-            if (previous[placeCategory]?.[placeId]) {
-              loaded[placeId] = true;
-            } else {
-              delete loaded[placeId];
-            }
+  const load = React.useCallback(
+    (placeCategory) => {
+      const generation = getSessionGeneration();
+      setLoadStatusByCategory((previous) => ({ ...previous, [placeCategory]: 'loading' }));
+      listVisitedPlaces(session, placeCategory).then(
+        (placeIds) => {
+          if (getSessionGeneration() !== generation) {
+            return;
+          }
+          let pendingForCategory = {};
+          setPendingPlaceIds((previous) => {
+            pendingForCategory = previous[placeCategory] || {};
+            return previous;
           });
-          return { ...previous, [placeCategory]: loaded };
-        });
-        setLoadStatusByCategory((previous) => ({ ...previous, [placeCategory]: 'ready' }));
-      },
-      (error) => {
-        if (getSessionGeneration() !== generation) {
-          return;
+          setVisitedPlaceIdsByCategory((previous) => {
+            const loaded = toPlaceIdSet(placeIds);
+            Object.keys(pendingForCategory).forEach((placeId) => {
+              if (previous[placeCategory]?.[placeId]) {
+                loaded[placeId] = true;
+              } else {
+                delete loaded[placeId];
+              }
+            });
+            return { ...previous, [placeCategory]: loaded };
+          });
+          setLoadStatusByCategory((previous) => ({ ...previous, [placeCategory]: 'ready' }));
+        },
+        (error) => {
+          if (getSessionGeneration() !== generation) {
+            return;
+          }
+          if (error && error.kind === 'AUTH_ERROR') {
+            endSession('SESSION_ENDED');
+            return;
+          }
+          setLoadStatusByCategory((previous) => ({ ...previous, [placeCategory]: 'error' }));
         }
-        if (error && error.kind === 'AUTH_ERROR') {
-          endSession('SESSION_ENDED');
-          return;
-        }
-        setLoadStatusByCategory((previous) => ({ ...previous, [placeCategory]: 'error' }));
-      }
-    );
-  }, [
-    endSession,
-    placeCategory,
-    session,
-    setLoadStatusByCategory,
-    setPendingPlaceIds,
-    setVisitedPlaceIdsByCategory,
-  ]);
+      );
+    },
+    [
+      endSession,
+      session,
+      setLoadStatusByCategory,
+      setPendingPlaceIds,
+      setVisitedPlaceIdsByCategory,
+    ]
+  );
 
   React.useEffect(() => {
     if (!shouldLoad) {
       return;
     }
-    // Claims the category so a second component asking for it at the same
-    // time does not send a second request.
-    let claimed = false;
-    setLoadStatusByCategory((previous) => {
-      if (previous[placeCategory] !== undefined) {
-        return previous;
+    categories.forEach((placeCategory) => {
+      let claimed = false;
+      setLoadStatusByCategory((previous) => {
+        if (previous[placeCategory] !== undefined) {
+          return previous;
+        }
+        claimed = true;
+        return { ...previous, [placeCategory]: 'loading' };
+      });
+      if (claimed) {
+        load(placeCategory);
       }
-      claimed = true;
-      return { ...previous, [placeCategory]: 'loading' };
     });
-    if (claimed) {
-      load();
-    }
-  }, [load, placeCategory, setLoadStatusByCategory, shouldLoad]);
+  }, [categories, load, setLoadStatusByCategory, shouldLoad]);
 
-  const retry = React.useCallback(() => {
-    if (shouldLoad) {
-      load();
-    }
-  }, [load, shouldLoad]);
+  const retry = React.useCallback(
+    (placeCategory) => {
+      if (shouldLoad && categories.includes(placeCategory)) {
+        load(placeCategory);
+      }
+    },
+    [categories, load, shouldLoad]
+  );
 
-  const status = shouldLoad ? loadStatusByCategory[placeCategory] || 'loading' : 'ready';
-  return { status, retry };
+  const statusByCategory = Object.fromEntries(
+    categories.map((placeCategory) => [
+      placeCategory,
+      shouldLoad ? loadStatusByCategory[placeCategory] || 'loading' : 'ready',
+    ])
+  );
+  return { statusByCategory, retry };
+}
+
+/** Loads one category; kept as the concise map-facing API. */
+export function useVisitedPlacesLoader(placeCategory, enabled = true) {
+  const { statusByCategory, retry } = useVisitedPlacesLoaders([placeCategory], enabled);
+  return {
+    status: statusByCategory[placeCategory],
+    retry: () => retry(placeCategory),
+  };
 }
 
 /**

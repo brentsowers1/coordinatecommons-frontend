@@ -14,7 +14,7 @@ import {
 } from './sharedState';
 import { emptyPlaceIdsByCategory } from '../data/placeCategories';
 import { loadGuestVisitedPlaceIds } from './guestVisitedPlacesStorage';
-import { signOutCurrentUser } from '../services/authenticationService';
+import { clearSessionHint, storeSessionHint } from './sessionPersistence';
 
 // Increases every time a session starts or ends. An API response that
 // arrives after the session it was requested for has ended compares its
@@ -64,6 +64,7 @@ export function useSessionActions() {
     return {
       startSession(newSession) {
         resetPlaceState(emptyPlaceIdsByCategory());
+        storeSessionHint();
         setSignOutReason(null);
         setSession(newSession);
       },
@@ -71,7 +72,12 @@ export function useSessionActions() {
         if (!sessionRef.current) {
           return;
         }
-        signOutCurrentUser();
+        // Cognito is not part of the startup chunk. Logout completes locally
+        // even if its asynchronously loaded SDK cannot clear browser storage.
+        import('../services/authenticationService')
+          .then(({ signOutCurrentUser }) => signOutCurrentUser())
+          .catch(() => {});
+        clearSessionHint();
         resetPlaceState(loadGuestVisitedPlaceIds());
         setGuestTransferNotice(null);
         setSignOutReason(reason);

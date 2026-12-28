@@ -14,7 +14,7 @@
 //   submitLabel (optional, default 'Sign up')
 
 import React from 'react';
-import { validateSignUpFields, MAX_LOCATION_LENGTH } from '../services/authenticationService';
+import { validateSignUpFields, MAX_LOCATION_LENGTH } from '../services/authenticationValidation';
 import { useAsyncFormSubmit } from './useAsyncFormSubmit';
 
 export const PASSWORD_REQUIREMENTS_MESSAGE =

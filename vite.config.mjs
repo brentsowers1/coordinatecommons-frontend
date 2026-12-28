@@ -50,6 +50,26 @@ export default defineConfig(({ mode }) => {
     // The production site serves the application from the domain root. Root-relative
     // bundle URLs also work when a visitor loads a nested client-side route directly.
     base: '/',
+    build: {
+      rolldownOptions: {
+        output: {
+          // County metadata is requested only by the Counties map or the
+          // county summary on My Page. Keep it out of MapView's shared code.
+          codeSplitting: {
+            groups: [
+              {
+                name: 'us-county-places',
+                test: /us-county-places/,
+              },
+              {
+                name: 'us-county-summary',
+                test: /us-county-state-index|us-state-county-totals/,
+              },
+            ],
+          },
+        },
+      },
+    },
     define: {
       global: 'globalThis',
       'process.env.VISIT_RECORD_API_BASE_URL': JSON.stringify(

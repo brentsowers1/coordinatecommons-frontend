@@ -6,7 +6,7 @@
 // so `beforeEach` resets them.
 
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 
 import {
   useSession,
@@ -14,6 +14,7 @@ import {
   useToastError,
   useVisitedPlaceIdsByCategory,
 } from '../state/sharedState';
+import { SESSION_HINT_STORAGE_KEY } from '../state/sessionPersistence';
 import { restoreSession } from '../services/authenticationService';
 
 // By default no session can be restored (a signed-out visitor).
@@ -21,13 +22,10 @@ jest.mock('../services/authenticationService', () => ({
   restoreSession: jest.fn(() => Promise.resolve(null)),
 }));
 
-// The MapPage mock renders the real LoginPromptBanner with the callbacks
-// AuthGate passes, standing in for MapPage -> MapView -> banner, so the
-// banner's links can be clicked without loading the map.
-jest.mock('./MapPage', () => {
+jest.mock('./MapView', () => {
   const { LoginPromptBanner } = require('./LoginPromptBanner');
   return {
-    MapPage: ({ onRequestLogin, onRequestSignUp }) => (
+    MapView: ({ onRequestLogin, onRequestSignUp }) => (
       <div data-testid="mock-map-page">
         <LoginPromptBanner
           onRequestLogin={onRequestLogin}
@@ -154,20 +152,21 @@ function SelectedPlaceCategoryControl() {
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   window.history.replaceState({}, '', '/');
   const { unmount } = render(<ResetSession />);
   unmount();
 });
 
 describe('AuthGate', () => {
-  it('renders MapPage by default (Requirement 1.1)', () => {
+  it('renders the default map route (Requirement 1.1)', async () => {
     render(<AuthGate />);
 
-    expect(screen.getByTestId('mock-map-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-map-page')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-login-page')).not.toBeInTheDocument();
   });
 
-  it('loads a public shared-places URL without requiring a session', () => {
+  it('loads a public shared-places URL without requiring a session', async () => {
     window.history.replaceState(
       {},
       '',
@@ -176,23 +175,23 @@ describe('AuthGate', () => {
 
     render(<AuthGate />);
 
-    expect(screen.getByTestId('mock-public-places-page')).toHaveTextContent(
+    expect(await screen.findByTestId('mock-public-places-page')).toHaveTextContent(
       'alice:us-county'
     );
     expect(screen.getByTestId('mock-top-nav')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('mock-public-places-signup-link'));
-    expect(screen.getByTestId('mock-signup-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-signup-page')).toBeInTheDocument();
   });
 
-  it('opens LoginPage from a guest public places page', () => {
+  it('opens LoginPage from a guest public places page', async () => {
     window.history.replaceState({}, '', '/places/alice/country');
 
     render(<AuthGate />);
 
-    fireEvent.click(screen.getByTestId('mock-public-places-login-link'));
+    fireEvent.click(await screen.findByTestId('mock-public-places-login-link'));
 
-    expect(screen.getByTestId('mock-login-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-login-page')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-public-places-page')).not.toBeInTheDocument();
   });
 
@@ -215,6 +214,7 @@ describe('AuthGate', () => {
   });
 
   it('discards the signed-out visitor\'s local marks when a session is restored on reload', async () => {
+    window.sessionStorage.setItem(SESSION_HINT_STORAGE_KEY, '1');
     restoreSession.mockResolvedValueOnce({
       username: 'alice',
       accessToken: 'token',
@@ -259,7 +259,9 @@ describe('AuthGate', () => {
       );
     });
 
-    expect(screen.getByTestId('session-probe-signup')).toHaveTextContent('has-session');
+    await waitFor(() =>
+      expect(screen.getByTestId('session-probe-signup')).toHaveTextContent('has-session')
+    );
     expect(screen.getByTestId('visited-probe').textContent).toBe('{}');
   });
 
@@ -330,7 +332,7 @@ describe('AuthGate', () => {
     expect(screen.getByTestId('selected-place-category')).toHaveTextContent('country');
   });
 
-  it('navigates Login_Page -> Sign_Up_Page -> back to Login_Page on onSignUpComplete, without ever setting useSession (Requirement 12.1, 12.2, 12.7)', () => {
+  it('navigates Login_Page -> Sign_Up_Page -> back to Login_Page on onSignUpComplete, without ever setting useSession (Requirement 12.1, 12.2, 12.7)', async () => {
     render(
       <>
         <AuthGate />
@@ -340,9 +342,9 @@ describe('AuthGate', () => {
 
     // Login_Page -> Sign_Up_Page, via LoginPage's sign-up link.
     fireEvent.click(screen.getByTestId('login-prompt-login-link'));
-    fireEvent.click(screen.getByTestId('mock-signup-link'));
+    fireEvent.click(await screen.findByTestId('mock-signup-link'));
 
-    expect(screen.getByTestId('mock-signup-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-signup-page')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-login-page')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mock-map-page')).not.toBeInTheDocument();
 

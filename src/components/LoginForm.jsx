@@ -12,7 +12,7 @@
 //   submitLabel (optional, default 'Log in')
 
 import React from 'react';
-import { validateCredentials } from '../services/authenticationService';
+import { validateCredentials } from '../services/authenticationValidation';
 import { useAsyncFormSubmit } from './useAsyncFormSubmit';
 
 /** Maps a validateCredentials() rejection reason to user-facing copy. */

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { TopNav } from './TopNav';
 import { signOutCurrentUser } from '../services/authenticationService';
@@ -169,7 +169,7 @@ describe('TopNav', () => {
     expect(screen.queryByTestId('nav-logout-link')).not.toBeInTheDocument();
   });
 
-  it('shows Log out for a session and clears its data when clicked', () => {
+  it('shows Log out for a session and clears its data when clicked', async () => {
     setUpSharedState({
       session: { username: 'alice', accessToken: 'token', expiresAt: Date.now() + 100000 },
       visitedStateIds: { '06': true },
@@ -185,7 +185,7 @@ describe('TopNav', () => {
 
     fireEvent.click(screen.getByTestId('nav-logout-link'));
 
-    expect(signOutCurrentUser).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(signOutCurrentUser).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('session-probe').textContent).toBe('null');
     expect(screen.getByTestId('visited-state-ids-probe').textContent).toBe('{}');
     expect(screen.getByTestId('sign-out-reason-probe').textContent).toBe(JSON.stringify('LOGOUT'));

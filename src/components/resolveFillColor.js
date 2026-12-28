@@ -1,10 +1,10 @@
-// Polygon fill colors for the map. e2e/mapHelpers.js duplicates these values
-// and must be kept in sync.
+import mapPresentation from '../data/mapPresentation.json';
 
-export const VISITED_FILL_COLOR = '#2e7d32';
+// The Playwright suite reads this JSON contract too.
+export const VISITED_FILL_COLOR = mapPresentation.visitedFillColor;
 
 // Also used while visited status is still loading.
-export const NOT_VISITED_FILL_COLOR = '#9e9e9e';
+export const NOT_VISITED_FILL_COLOR = mapPresentation.notVisitedFillColor;
 
 /**
  * @param {string} placeId

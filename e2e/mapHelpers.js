@@ -8,17 +8,12 @@
 
 const { expect } = require('@playwright/test');
 
-// Duplicated from src/components/GoogleMapCanvas.jsx's INITIAL_MAP_CENTER /
-// INITIAL_MAP_ZOOM: that module is a `.jsx` React component, which
-// Playwright's plain-Node test runner cannot import without the app's
-// JSX/Babel transform. MUST stay in sync with GoogleMapCanvas.jsx.
-const INITIAL_MAP_CENTER = { lat: 44, lng: -100 };
-const INITIAL_MAP_ZOOM = 3;
-
-// Duplicated from src/components/resolveFillColor.js, for the same reason.
-// MUST stay in sync with resolveFillColor.js.
-const VISITED_FILL_COLOR = '#2e7d32';
-const NOT_VISITED_FILL_COLOR = '#9e9e9e';
+// This JSON contract is also imported by the React map components.
+const mapPresentation = require('../src/data/mapPresentation.json');
+const INITIAL_MAP_CENTER = mapPresentation.initialCenter;
+const INITIAL_MAP_ZOOM = mapPresentation.initialZoom;
+const VISITED_FILL_COLOR = mapPresentation.visitedFillColor;
+const NOT_VISITED_FILL_COLOR = mapPresentation.notVisitedFillColor;
 
 /**
  * Web Mercator "world coordinate" projection (the one Google Maps uses

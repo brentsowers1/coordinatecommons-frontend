@@ -15,17 +15,27 @@ import {
   SessionActionsProvider,
   useSessionActionCommand,
 } from '../state/session';
-import { restoreSession } from '../services/authenticationService';
+import { hasStoredSessionHint } from '../state/sessionPersistence';
 import { parsePath, pathForRoute } from '../routing/routes';
 import { TopNav } from './TopNav';
 import { GuestTransferNotice } from './GuestTransferNotice';
 import { ToastErrorBanner } from './ToastErrorBanner';
-import { MapPage } from './MapPage';
-import { MyPage } from './MyPage';
-import { PlaceEditorPage } from './PlaceEditorPage';
-import { PublicPlacesPage } from './PublicPlacesPage';
-import { LoginPage } from './LoginPage';
-import { SignUpPage } from './SignUpPage';
+
+const MapView = React.lazy(() =>
+  import('./MapView').then(({ MapView: component }) => ({ default: component }))
+);
+const MyPage = React.lazy(() =>
+  import('./MyPage').then(({ MyPage: component }) => ({ default: component }))
+);
+const PublicPlacesPage = React.lazy(() =>
+  import('./PublicPlacesPage').then(({ PublicPlacesPage: component }) => ({ default: component }))
+);
+const LoginPage = React.lazy(() =>
+  import('./LoginPage').then(({ LoginPage: component }) => ({ default: component }))
+);
+const SignUpPage = React.lazy(() =>
+  import('./SignUpPage').then(({ SignUpPage: component }) => ({ default: component }))
+);
 
 const URL_ROUTE_PAGES = ['map', 'mypage', 'editor', 'shared'];
 
@@ -48,7 +58,13 @@ function SessionRestore({ onRestore }) {
   React.useEffect(() => {
     let active = true;
     const generation = getSessionGeneration();
-    restoreSession()
+    if (!hasStoredSessionHint()) {
+      return () => {
+        active = false;
+      };
+    }
+    import('../services/authenticationService')
+      .then(({ restoreSession }) => restoreSession())
       .then((restoredSession) => {
         if (
           active &&
@@ -182,8 +198,7 @@ export function AuthGate() {
     );
   } else if (route.page === 'editor') {
     page = (
-      <PlaceEditorPage
-        placeCategory={route.placeCategory}
+      <MapView
         onRequestLogin={requestLogin}
         onRequestSignUp={requestSignUp}
       />
@@ -200,7 +215,7 @@ export function AuthGate() {
       />
     );
   } else {
-    page = <MapPage onRequestLogin={requestLogin} onRequestSignUp={requestSignUp} />;
+    page = <MapView onRequestLogin={requestLogin} onRequestSignUp={requestSignUp} />;
   }
 
   return (
@@ -218,7 +233,9 @@ export function AuthGate() {
       <main className="container">
         <GuestTransferNotice />
         <ToastErrorBanner />
-        {page}
+        <React.Suspense fallback={<p role="status">Loading page&hellip;</p>}>
+          {page}
+        </React.Suspense>
       </main>
     </SessionActionsProvider>
   );
